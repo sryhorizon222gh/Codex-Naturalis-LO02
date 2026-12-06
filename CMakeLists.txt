@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CanopyTransects VERSION 0.1.0 LANGUAGES CXX)
+project(CanopyTransects VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +25,9 @@ enable_project_warnings(canopy_console)
 add_executable(canopy_transects src/console/main.cpp)
 target_link_libraries(canopy_transects PRIVATE canopy_console)
 enable_project_warnings(canopy_transects)
+if(MINGW)
+    target_link_options(canopy_transects PRIVATE -static)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)

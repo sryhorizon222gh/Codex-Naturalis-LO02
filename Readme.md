@@ -1,6 +1,6 @@
 # Canopy Transects
 
-**版本 0.1.0 · C++17 控制台卡牌游戏**
+**版本 1.0.0 · C++17 控制台卡牌游戏**
 
 每位玩家从一个营地出发，用手牌向四个对角扩展自己的地图。牌的正面可以获得即时分，背面可以提供稳定的栖息地符号。落牌会盖住旧牌的角，因此每一步既改变下一张牌的放置条件，也会影响终局目标。多人各自经营地图，单人则和自动对手 Ranger 争用同一个公共牌区。
 
@@ -17,15 +17,15 @@
 在包含 `CMakeLists.txt` 的项目目录打开 PowerShell。需要 CMake 3.20 或更新版本、Ninja，以及支持 C++17 的编译器。以下命令适用于本项目验证过的 Windows + MinGW 环境，运行前请确认 `g++`、`cmake` 和 `ninja` 可从终端调用。
 
 ```powershell
-cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-.\build\canopy_transects.exe
+cmake -S . -B build-v1.0 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-v1.0
+.\build-v1.0\canopy_transects.exe
 ```
 
 如需运行规则和控制台用例，构建后执行下列命令。
 
 ```powershell
-ctest --test-dir build --output-on-failure
+ctest --test-dir build-v1.0 --output-on-failure
 ```
 
 ### 2. 第一回合照着玩
@@ -280,7 +280,7 @@ Ranger 第一次取 Rain Survey 得 3 分，之后若取 Rain Field 得 1 分。
 
 ## 项目现状与优化规划
 
-当前版本为 `0.1.0`，程序名为 **Canopy Transects**。这是一个能从菜单运行到结算的 C++17 控制台原型。工程按《LO02 Codex Naturalis 项目构建方案》的模块职责组织，牌组、计分参数、目标和 Ranger 自动对手采用原创设计。课程要求中的官方牌组、Tybor 和原版规则逐项验收仍是差距。
+当前版本为 `1.0.0`，程序名为 **Canopy Transects**。这是一个能从菜单运行到结算的 C++17 控制台原型。工程按《LO02 Codex Naturalis 项目构建方案》的模块职责组织，牌组、计分参数、目标和 Ranger 自动对手采用原创设计。课程要求中的官方牌组、Tybor 和原版规则逐项验收仍是差距。
 
 ### 已构建的内容
 
