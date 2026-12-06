@@ -1,0 +1,99 @@
+Start testing: Dec 06 16:12 中国标准时间
+----------------------------------------------------------
+1/6 Testing: board
+1/6 Test: board
+Command: "C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build/canopy_tests.exe" "board"
+Directory: C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build
+"board" start time: Dec 06 16:12 中国标准时间
+Output:
+----------------------------------------------------------
+board passed
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"board" end time: Dec 06 16:12 中国标准时间
+"board" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/6 Testing: scoring
+2/6 Test: scoring
+Command: "C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build/canopy_tests.exe" "scoring"
+Directory: C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build
+"scoring" start time: Dec 06 16:12 中国标准时间
+Output:
+----------------------------------------------------------
+scoring passed
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"scoring" end time: Dec 06 16:12 中国标准时间
+"scoring" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/6 Testing: market
+3/6 Test: market
+Command: "C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build/canopy_tests.exe" "market"
+Directory: C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build
+"market" start time: Dec 06 16:12 中国标准时间
+Output:
+----------------------------------------------------------
+market passed
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"market" end time: Dec 06 16:12 中国标准时间
+"market" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/6 Testing: multiplayer
+4/6 Test: multiplayer
+Command: "C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build/canopy_tests.exe" "multiplayer"
+Directory: C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build
+"multiplayer" start time: Dec 06 16:12 中国标准时间
+Output:
+----------------------------------------------------------
+multiplayer passed
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"multiplayer" end time: Dec 06 16:12 中国标准时间
+"multiplayer" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/6 Testing: solo
+5/6 Test: solo
+Command: "C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build/canopy_tests.exe" "solo"
+Directory: C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build
+"solo" start time: Dec 06 16:12 中国标准时间
+Output:
+----------------------------------------------------------
+solo passed
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"solo" end time: Dec 06 16:12 中国标准时间
+"solo" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/6 Testing: console
+6/6 Test: console
+Command: "C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build/canopy_tests.exe" "console"
+Directory: C:/Users/qfl33/Desktop/Codex-Naturalis/Codex-Naturalis-2026/build
+"console" start time: Dec 06 16:12 中国标准时间
+Output:
+----------------------------------------------------------
+console passed
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"console" end time: Dec 06 16:12 中国标准时间
+"console" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 06 16:12 中国标准时间

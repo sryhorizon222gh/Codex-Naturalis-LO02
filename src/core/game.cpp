@@ -1,0 +1,291 @@
+#include "core/game.hpp"
+
+#include <algorithm>
+#include <numeric>
+#include <random>
+#include <stdexcept>
+#include <tuple>
+#include <utility>
+
+namespace canopy {
+
+namespace {
+
+ActionResult rejected(std::string reason)
+{
+    return {std::move(reason), std::nullopt, 0, std::nullopt};
+}
+
+}  // namespace
+
+int ResultRow::goalPoints() const
+{
+    return std::accumulate(goals.begin(), goals.end(), 0, [](int subtotal, const GoalScore& goal) {
+        return subtotal + goal.points;
+    });
+}
+
+int ResultRow::total() const
+{
+    return immediate + goalPoints();
+}
+
+std::vector<std::size_t> winners(const std::vector<ResultRow>& rows, bool solo)
+{
+    std::vector<std::size_t> selected;
+    std::tuple<int, int> best{};
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const auto rank = std::make_tuple(rows[i].total(), solo ? 0 : rows[i].goalPoints());
+        if (selected.empty() || rank > best) {
+            best = rank;
+            selected.clear();
+        }
+        if (rank == best) {
+            selected.push_back(i);
+        }
+    }
+    return selected;
+}
+
+Game::Game(std::vector<std::string> names, std::uint32_t seed)
+    : Game(makeCatalog(), std::move(names), std::nullopt, seed)
+{
+}
+
+Game::Game(Catalog catalog, std::vector<std::string> names, std::optional<DeckOrder> supply,
+           std::uint32_t seed, Limits limits)
+    : catalog_(std::move(catalog)),
+      market_(catalog_, supply ? std::move(*supply) : shuffledSupply(catalog_, seed)),
+      limits_(limits)
+{
+    if (names.empty() || names.size() > 4 || limits_.regularRounds < 1 ||
+        limits_.regularRounds > 60 || limits_.triggerScore < 1 ||
+        std::any_of(names.begin(), names.end(), [](const std::string& name) { return name.empty(); })) {
+        throw std::invalid_argument("Choose 1 to 4 players, nonempty names and valid limits.");
+    }
+
+    auto camps = catalog_.ids(Kind::Base);
+    if (camps.size() < names.size() ||
+        market_.deckSize(Kind::Field) < names.size() * 2 ||
+        market_.deckSize(Kind::Survey) < names.size()) {
+        throw std::invalid_argument("The supply cannot deal an opening hand to each player.");
+    }
+
+    std::mt19937 random(seed ^ 0x9e3779b9U);
+    std::shuffle(camps.begin(), camps.end(), random);
+    std::vector<std::size_t> objectives(goals().size());
+    std::iota(objectives.begin(), objectives.end(), std::size_t{0});
+    std::shuffle(objectives.begin(), objectives.end(), random);
+    publicGoals_ = {objectives[0], objectives[1]};
+    first_ = std::uniform_int_distribution<std::size_t>(0, names.size() - 1)(random);
+
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        Player player{
+            std::move(names[i]), camps[i], {objectives[2 + 2 * i], objectives[3 + 2 * i]},
+            std::nullopt, {}, {}, 0
+        };
+        player.hand = {*market_.draw(Source::FieldDeck), *market_.draw(Source::FieldDeck),
+                       *market_.draw(Source::SurveyDeck)};
+        players_.push_back(std::move(player));
+    }
+    if (names.size() == 1) {
+        rival_.emplace();
+    }
+}
+
+const Player& Game::activePlayer() const
+{
+    if (phase_ == Phase::Rival || phase_ == Phase::Finished) {
+        throw std::logic_error("There is no active human player.");
+    }
+    return players_.at(actor_);
+}
+
+std::vector<PlayerSummary> Game::scores() const
+{
+    std::vector<PlayerSummary> summary;
+    for (const auto& player : players_) {
+        summary.push_back({player.name, player.immediate, player.hand.size()});
+    }
+    if (rival_) {
+        summary.push_back({"Ranger", rival_->points, 0});
+    }
+    return summary;
+}
+
+ActionResult Game::setup(std::size_t actor, Side campSide, std::size_t goalChoice)
+{
+    if (phase_ != Phase::Setup || actor != actor_) {
+        return rejected("It is not this player's setup step.");
+    }
+    if (goalChoice >= 2) {
+        return rejected("Choose one of the two private goals.");
+    }
+    auto& player = players_[actor_];
+    player.board.start(catalog_, player.camp, campSide);
+    player.privateGoal = player.offeredGoals[goalChoice];
+    ++actor_;
+    if (actor_ == players_.size()) {
+        actor_ = first_;
+        phase_ = Phase::Place;
+    }
+    return {};
+}
+
+ActionResult Game::place(std::size_t actor, CardId card, Side side, Coord where)
+{
+    if (phase_ != Phase::Place || actor != actor_) {
+        return rejected("It is not this player's placement step.");
+    }
+
+    auto& player = players_[actor_];
+    const auto inHand = std::find(player.hand.begin(), player.hand.end(), card);
+    if (inHand == player.hand.end()) {
+        return rejected("That card is not in your hand.");
+    }
+    const auto placed = player.board.place(catalog_, card, side, where);
+    if (!placed) {
+        return rejected(placed.error);
+    }
+
+    player.hand.erase(inHand);
+    player.immediate += placed.points;
+    completePlacement();
+    return {{}, card, placed.points, std::nullopt};
+}
+
+ActionResult Game::draw(std::size_t actor, Source source)
+{
+    if (phase_ != Phase::Draw || actor != actor_) {
+        return rejected("It is not this player's draw step.");
+    }
+    const auto card = market_.draw(source);
+    if (!card) {
+        return rejected("That source is empty or unavailable.");
+    }
+
+    players_[actor_].hand.push_back(*card);
+    endTurn();
+    return {{}, card, 0, source};
+}
+
+bool Game::canRest() const
+{
+    if (phase_ != Phase::Place) {
+        return false;
+    }
+    const auto& player = activePlayer();
+    for (const auto card : player.hand) {
+        for (const auto side : {Side::Front, Side::Back}) {
+            if (!player.board.legalPositions(catalog_, card, side).empty()) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+ActionResult Game::rest(std::size_t actor)
+{
+    if (actor != actor_ || !canRest()) {
+        return rejected("Rest is available only when you cannot place a card.");
+    }
+    if (stage_ != RoundStage::Final && market_.canDraw() && activePlayer().hand.size() < 3) {
+        phase_ = Phase::Draw;
+    } else {
+        endTurn();
+    }
+    return {};
+}
+
+ActionResult Game::playRival()
+{
+    if (phase_ != Phase::Rival || !rival_) {
+        return rejected("It is not the Ranger's turn.");
+    }
+
+    ActionResult result;
+    result.source = chooseRivalDraw(catalog_, market_, *rival_);
+    if (result.source) {
+        result.card = market_.draw(*result.source);
+        const auto& card = catalog_.at(*result.card);
+        auto& visits = rival_->habitatVisits.at(static_cast<std::size_t>(card.habitat));
+        const int diversity = visits == 0 ? 1 : 0;
+        ++visits;
+        result.points = (card.kind == Kind::Survey ? 2 : 1) + diversity;
+        rival_->drafted.push_back(*result.card);
+        rival_->diversityPoints += diversity;
+        rival_->points += result.points;
+    }
+    endTurn();
+    return result;
+}
+
+void Game::completePlacement()
+{
+    if (stage_ != RoundStage::Final && market_.canDraw()) {
+        phase_ = Phase::Draw;
+    } else {
+        endTurn();
+    }
+}
+
+std::size_t Game::seats() const
+{
+    return players_.size() + (rival_ ? 1 : 0);
+}
+
+void Game::endTurn()
+{
+    if (stage_ == RoundStage::Regular) {
+        const int points = actor_ < players_.size() ? players_[actor_].immediate : rival_->points;
+        if (points >= limits_.triggerScore) {
+            endReason_ = EndReason::ScoreTarget;
+        } else if (market_.decksEmpty()) {
+            endReason_ = EndReason::EmptyDecks;
+        }
+        if (endReason_) {
+            stage_ = RoundStage::Closing;
+        }
+    }
+
+    actor_ = (actor_ + 1) % seats();
+    if (actor_ == first_) {
+        if (stage_ == RoundStage::Final) {
+            finish();
+            return;
+        }
+        if (!endReason_ && round_ >= limits_.regularRounds) {
+            endReason_ = EndReason::RoundLimit;
+            stage_ = RoundStage::Closing;
+        }
+        ++round_;
+        if (stage_ == RoundStage::Closing) {
+            stage_ = RoundStage::Final;
+        }
+    }
+    phase_ = actor_ < players_.size() ? Phase::Place : Phase::Rival;
+}
+
+void Game::finish()
+{
+    Result final;
+    for (const auto& player : players_) {
+        ResultRow row{player.name, player.immediate, {}};
+        for (const auto goal : publicGoals_) {
+            row.goals.push_back(scoreGoal(catalog_, player.board, goals().at(goal)));
+        }
+        row.goals.push_back(scoreGoal(catalog_, player.board, goals().at(*player.privateGoal)));
+        final.rows.push_back(std::move(row));
+    }
+    if (rival_) {
+        final.rows.push_back({"Ranger", rival_->points - rival_->diversityPoints,
+                              {{"Habitat diversity", rival_->diversityPoints,
+                                rival_->diversityPoints}}});
+    }
+    final.winners = winners(final.rows, rival_.has_value());
+    result_ = std::move(final);
+    phase_ = Phase::Finished;
+}
+
+}  // namespace canopy
