@@ -74,6 +74,7 @@ public:
 
     const Catalog& catalog() const { return catalog_; }
     const Market& market() const { return market_; }
+    const Player& playerAt(std::size_t seat) const { return players_.at(seat); }
     const Player& activePlayer() const;
     std::vector<PlayerSummary> scores() const;
     const std::array<std::size_t, 2>& publicGoals() const { return publicGoals_; }

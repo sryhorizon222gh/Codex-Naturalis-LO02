@@ -1,7 +1,0 @@
-board 3 0.00708757
-scoring 3 0.0066366
-market 3 0.00684007
-multiplayer 3 0.0067932
-solo 3 0.0063835
-console 3 0.00722987
----
