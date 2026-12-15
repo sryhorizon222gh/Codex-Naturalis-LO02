@@ -36,7 +36,7 @@ QPushButton* button(QVBoxLayout* layout, QString text, const char* id)
 
 Window::Window()
 {
-    setWindowTitle("Canopy Transects  ·  V1.2-alpha.3");
+    setWindowTitle("Canopy Transects  ·  V1.2-alpha.4");
     resize(1120,720);
     setMinimumSize(860,600);
     setStyleSheet(R"(
@@ -92,7 +92,7 @@ Window::Window()
     menu->addSpacing(6);
     connect(button(menu,"棋盘练习     →","practice"),&QPushButton::clicked,this,[this]{
         root->setCurrentWidget(table);
-        table->start(std::make_unique<Game>(std::vector<std::string>{"玩家"},QRandomGenerator::global()->generate()));
+        table->start(std::make_unique<Game>(std::vector<std::string>{"玩家"},QRandomGenerator::global()->generate()),true);
     });
     connect(button(menu,"单人游戏     →","solo"),&QPushButton::clicked,this,[this]{openSetup(true);});
     connect(button(menu,"同机多人     ·     2–4 人","local"),&QPushButton::clicked,this,[this]{openSetup(false);});
@@ -103,8 +103,8 @@ Window::Window()
     connect(button(menu,"玩法指南","guide"),&QPushButton::clicked,this,[this]{pages->setCurrentIndex(Guide);});
     connect(button(menu,"退出游戏","exit"),&QPushButton::clicked,this,&QWidget::close);
     menu->addSpacing(6);
-    label(menu,"V1.2-alpha.3     /     F11   Fullscreen","version");
-    label(menu,"练习默认营地背面和首张秘密目标。联机请使用控制台版。","hint");
+    label(menu,"V1.2-alpha.4     /     F11   Fullscreen","version");
+    label(menu,"练习自动开局。单人和同机模式可手动选牌。","hint");
     menu->addStretch();
 
     auto* setup=page("02    /    SETUP");
@@ -140,8 +140,8 @@ Window::Window()
     label(result,"开局预览","title");
     summary=label(result,"","summary");
     result->setSpacing(5);
-    label(result,"练习自动选择营地背面和首张秘密目标。","hint");
-    connect(button(result,"进入棋盘练习     →","play"),&QPushButton::clicked,this,[this]{
+    label(result,"下一步由每位玩家分别选择营地与秘密目标。","hint");
+    connect(button(result,"开始对局     →","play"),&QPushButton::clicked,this,[this]{
         if(!pending) return;
         root->setCurrentWidget(table);
         table->start(std::move(pending));
@@ -153,7 +153,7 @@ Window::Window()
     auto* help=page("04    /    FIELD GUIDE");
     label(help,"玩法指南","title");
     label(help,"01    选择营地与目标");
-    label(help,"练习自动选择营地背面与首张秘密目标。两张公共目标由所有玩家共享。","hint");
+    label(help,"选择营地正面或背面，再从两张秘密目标中保留一张。两张公共目标由所有玩家共享。","hint");
     label(help,"02    放牌与补牌");
     label(help,"选择手牌的一面，覆盖地图上至少一个开放角。放牌前核对资源，放牌后结算即时分，再从公共区补一张。","hint");
     label(help,"03    最后一轮");

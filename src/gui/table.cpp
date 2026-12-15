@@ -75,11 +75,13 @@ Table::Table()
     full->setContentsMargins(14,10,14,10);
     auto* top=new QHBoxLayout;
     full->addLayout(top);
-    connect(button("Ⅱ  暂停",top),&QPushButton::clicked,this,[this]{pause("练习暂停");});
+    connect(button("Ⅱ  暂停",top),&QPushButton::clicked,this,[this]{pause("对局暂停");});
     status=label(top);
     top->setStretch(1,1);
     status->setObjectName("bar");
     status->setAlignment(Qt::AlignCenter);
+    standings=button("实时排行",top);
+    connect(standings,&QPushButton::clicked,this,&Table::showStandings);
     auto* minus=button("−",top);
     minus->setFixedWidth(36);
     zoomLabel=label(top);
@@ -146,7 +148,8 @@ Table::Table()
     label(right,"可见资源")->setObjectName("section");
     resources=label(right);
     resources->setMinimumHeight(44);
-    label(right,"目标   ·   公共 / 私人")->setObjectName("section");
+    progress=button("目标进度    →",right);
+    connect(progress,&QPushButton::clicked,this,[this]{screens->setCurrentWidget(goalsPage);});
     targets=label(right);
     targets->setMinimumHeight(64);
     right->addStretch();
@@ -180,23 +183,37 @@ Table::Table()
     center->addSpacing(22);
     resume=button("继续",center);
     resume->setObjectName("bright");
-    connect(resume,&QPushButton::clicked,this,[this]{showBoard(true);});
-    connect(button("结束练习并返回主菜单",center),&QPushButton::clicked,this,[this]{
+    connect(resume,&QPushButton::clicked,this,[this]{
+        if(openingPaused) {
+            openingPaused=false;
+            screens->setCurrentWidget(opening);
+        } else if(game->phase()==Phase::Setup) showOpening();
+        else showBoard(true);
+    });
+    exitGame=button("结束对局并返回主菜单",center);
+    connect(exitGame,&QPushButton::clicked,this,[this]{
         view->select(nullptr,Side::Front,{});
         view->scene()->clear();
         game.reset();
         home();
     });
     center->addStretch();
+    buildPages();
 }
 
-void Table::start(std::unique_ptr<Game> pending)
+void Table::start(std::unique_ptr<Game> pending,bool practice)
 {
+    openingPaused=false;
     game=std::move(pending);
-    while(game->phase()==Phase::Setup) game->setup(game->actor(),Side::Back,0);
     feedback.clear();
+    if(!practice) {
+        if(game->rival()) showOpening();
+        else pause("开局准备   /   请交给  "+QString::number(game->actor()+1)+" 号  "+playerName(game->activePlayer().name)+"\n请其他玩家移开视线");
+        return;
+    }
+    while(game->phase()==Phase::Setup) game->setup(game->actor(),Side::Back,0);
     if(game->rival()) showBoard(true);
-    else pause("先手  ·  "+playerName(game->activePlayer().name)+"\n请其他玩家移开视线");
+    else pause("先手  ·  "+QString::number(game->actor()+1)+" 号  "+playerName(game->activePlayer().name)+"\n请其他玩家移开视线");
 }
 
 void Table::pause(QString title)
@@ -212,9 +229,12 @@ void Table::pause(QString title)
 
 void Table::escape()
 {
-    if(screens->currentIndex()==1) return;
+    auto* page=screens->currentWidget();
+    if(page==overview || page==goalsPage) {screens->setCurrentIndex(0);return;}
+    if(page==opening) {openingPaused=true;pause("开局暂停");return;}
+    if(page==finishPage || screens->currentIndex()==1) return;
     if(selected>=0) choose(-1,Side::Front);
-    else pause("练习暂停");
+    else pause("对局暂停");
 }
 
 void Table::showBoard(bool reset)
@@ -247,15 +267,8 @@ void Table::showBoard(bool reset)
             b->setIcon({}); b->setText("空位"); b->setToolTip({}); b->setEnabled(false);
         }
     }
-    QStringList lines, explanations;
-    for(auto id:{game->publicGoals()[0],game->publicGoals()[1],player.privateGoal.value()}) {
-        const auto& g=game->objectivesTable()[id];
-        lines<<(lines.size()==2?"私  ":"公  ")+QString::fromStdString(g.name)+"  ·  "+QString::number(g.points)+" 分";
-        explanations<<QString::fromStdString(g.name+"  "+g.description);
-    }
-    targets->setText(lines.join("\n"));
-    targets->setToolTip(explanations.join("\n"));
-    view->load(*game,reset);
+    showGoals();
+    view->load(*game,game->actor(),reset);
     choose(-1,Side::Front);
     view->setFocus();
 }
@@ -341,18 +354,10 @@ void Table::advance()
                      .arg(result.points).arg(game->rival()->points);
     }
     if(game->phase()==Phase::Finished) {
-        const auto& result=game->result().value();
-        QStringList lines{"练习结束",""};
-        for(std::size_t i=0;i<result.rows.size();++i) {
-            const auto& row=result.rows[i];
-            bool winner=std::find(result.winners.begin(),result.winners.end(),i)!=result.winners.end();
-            lines<<QString("%1%2    即时 %3  +  目标 %4  =  %5 分").arg(winner?"★  ":"")
-                .arg(playerName(row.name)).arg(row.immediate).arg(row.goalPoints()).arg(row.total());
-        }
-        pause(lines.join("\n"));
+        finish();
     } else if(!game->rival()) {
         feedback.clear();
-        pause("请交给  "+playerName(game->activePlayer().name)+"\n确认后查看自己的手牌");
+        pause("请交给  "+QString::number(game->actor()+1)+" 号  "+playerName(game->activePlayer().name)+"\n确认后查看自己的手牌");
     } else showBoard(false);
 }
 
@@ -372,6 +377,27 @@ bool Table::check(const QString& dir)
         std::vector<std::string> names{"林溪"};
         if(mode==2) names={"青松","白露","林溪","云杉"};
         start(std::make_unique<Game>(names,42,mode==1?RuleConfig::tybor(Opponent::Standard):RuleConfig::quick()));
+        window()->resize(860,600);
+        for(std::size_t i=0;i<names.size();++i) {
+            if(mode==2) {
+                if(opening->isVisible() || !resume->isVisible()) return false;
+                resume->click();
+            }
+            if(!opening->isVisible() || game->actor()!=i || confirm->isEnabled()) return false;
+            camps[i%2]->click();
+            if(confirm->isEnabled()) return false;
+            offers[1-i%2]->click();
+            if(!confirm->isEnabled()) return false;
+            escape();
+            if(opening->isVisible()) return false;
+            resume->click();
+            if(!confirm->isEnabled() || !offers[1-i%2]->isChecked() || !camps[i%2]->isChecked()) return false;
+            if(!mode && !snap("opening")) return false;
+            confirm->click();
+            const auto& player=game->playerAt(i);
+            if(player.privateGoal!=player.offeredGoals[1-i%2] ||
+               player.board.tiles().at({0,0}).side!=(i%2?Side::Back:Side::Front)) return false;
+        }
         int turn=0;
         while(game->phase()!=Phase::Finished && turn<65) {
             if(mode==2) {
@@ -395,6 +421,32 @@ bool Table::check(const QString& dir)
             hand[0]->click();
             if(turn%2==0 || view->options().empty()) flip->click();
             if(view->options().empty() || (turn%2==0 && side!=Side::Back)) return false;
+            if(turn==(mode==2?16:3)) {
+                auto count=game->events().size();
+                auto actor=game->actor();
+                standings->click();
+                if(!overview->isVisible() || hand[0]->isVisible() || targets->isVisible()) return false;
+                if(!snap(mode==2?"ranking":"bot")) return false;
+                const auto scores=game->scores();
+                for(std::size_t j=0;j<scores.size();++j) {
+                    ranks[j]->click();
+                    if(j && scores[seats[j-1]].immediate<scores[seats[j]].immediate) return false;
+                    if(mode!=2 && seats[j]==1) {
+                        if(!botStats->isVisible()) return false;
+                    } else if(!observer->isVisible() || !observer->options().empty() ||
+                        std::size_t(observer->scene()->items().size())!=game->playerAt(seats[j]).board.tiles().size()) return false;
+                }
+                escape();
+                progress->click();
+                const auto& p=game->activePlayer();
+                int points=0;
+                for(auto id:{game->publicGoals()[0],game->publicGoals()[1],p.privateGoal.value()})
+                    points+=scoreGoal(game->catalog(),p.board,game->objectivesTable().at(id)).points;
+                if(!goalTotal->text().endsWith(QString("预计 %1 分").arg(points+p.immediate))) return false;
+                if(!goalsPage->isVisible() || !snap(mode==2?"goals-small":"goals")) return false;
+                escape();
+                if(actor!=game->actor() || game->events().size()!=count || selected!=0) return false;
+            }
             fitButton->click();
             const auto moves=view->options();
             auto m=*std::min_element(moves.begin(),moves.end(),[](const auto& a,const auto& b){
@@ -432,8 +484,17 @@ bool Table::check(const QString& dir)
             } else if(game->phase()!=Phase::Finished && selected>=0) return false;
             ++turn;
         }
-        if(!game->result() || resume->isVisible() || !cover->text().contains("练习结束")) return false;
-        if(mode==2 && !snap("result")) return false;
+        if(!game->result() || !finishPage->isVisible()) return false;
+        for(auto i:game->result()->winners)
+            if(!victory->text().contains(QString::fromStdString(game->result()->rows[i].name))) return false;
+        for(const auto& row:game->result()->rows)
+            if(!details->text().contains(QString("=    %1 分").arg(row.total()))) return false;
+        if(mode==1 && !snap("tybor-result")) return false;
+        if(mode==2) {
+            if(!snap("result")) return false;
+            returnHome->click();
+            if(game || isVisible()) return false;
+        }
     }
     return true;
 }

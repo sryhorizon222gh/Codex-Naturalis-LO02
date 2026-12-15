@@ -66,7 +66,7 @@ if(CANOPY_GUI)
     list(PREPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_SOURCE_DIR}/build-sdk")
     find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
     add_executable(canopy_gui WIN32 src/gui/main.cpp src/gui/window.cpp src/gui/cover.cpp
-        src/gui/gallery.cpp src/gui/cardart.cpp src/gui/table.cpp src/gui/boardview.cpp)
+        src/gui/gallery.cpp src/gui/cardart.cpp src/gui/flow.cpp src/gui/table.cpp src/gui/boardview.cpp)
     target_compile_definitions(canopy_gui PRIVATE QT_NO_KEYWORDS)
     target_link_libraries(canopy_gui PRIVATE canopy_rules Qt6::Widgets)
     enable_project_warnings(canopy_gui)

@@ -38,10 +38,9 @@ BoardView::BoardView()
 // Corner centers on the 600 x 380 artwork are at (+/-251, +/-141).
 QPointF BoardView::center(Coord c) { return {c.x*200.8,c.y*112.8}; }
 
-void BoardView::load(const Game& game,bool reset)
+void BoardView::load(const Game& game,std::size_t seat,bool reset)
 {
     scene()->clear();
-    const auto seat=game.actor();
     auto add=[&](Coord c,CardId id,Side side) {
         auto* item=scene()->addPixmap(cardImage(game.catalog().at(id),side));
         item->setTransformationMode(Qt::SmoothTransformation);
@@ -78,7 +77,7 @@ void BoardView::fit()
     scale(k,k);
     centerOn(box.center());
     highlight(-1);
-    zoomed(qRound(100*k));
+    if(zoomed) zoomed(qRound(100*k));
 }
 
 void BoardView::zoom(double factor,QPoint anchor)
@@ -91,7 +90,7 @@ void BoardView::zoom(double factor,QPoint anchor)
     horizontalScrollBar()->setValue(horizontalScrollBar()->value()+delta.x());
     verticalScrollBar()->setValue(verticalScrollBar()->value()+delta.y());
     highlight(-1);
-    zoomed(qRound(k*100));
+    if(zoomed) zoomed(qRound(k*100));
 }
 
 void BoardView::drawBackground(QPainter* p,const QRectF& area)
@@ -150,7 +149,7 @@ void BoardView::highlight(int index)
 
 void BoardView::mousePressEvent(QMouseEvent* e)
 {
-    if(e->button()==Qt::RightButton) {cancel();return;}
+    if(e->button()==Qt::RightButton) {if(cancel) cancel();return;}
     if(e->button()!=Qt::LeftButton) return;
     pressed=true; dragging=false; last=press=e->pos();
 }

@@ -7,7 +7,7 @@ class BoardView final : public QGraphicsView {
 public:
     using Options = std::vector<std::pair<canopy::Coord,canopy::Placement>>;
     BoardView();
-    void load(const canopy::Game& game, bool reset);
+    void load(const canopy::Game& game, std::size_t seat, bool reset);
     void select(const canopy::Card* card, canopy::Side face, Options choices);
     void fit();
     void zoom(double factor, QPoint anchor);
