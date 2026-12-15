@@ -97,6 +97,9 @@ Placement Board::inspect(const Catalog& catalog, CardId id, Side side, Coord whe
         addVisible(result.after, port);
     }
     result.points = face.points;
+    if (face.bonus == Bonus::Corners) {
+        result.points += static_cast<int>(result.covered.size());
+    }
     if (face.bonus == Bonus::HabitatVariety) {
         result.points += static_cast<int>(neighboringHabitats.size());
     }

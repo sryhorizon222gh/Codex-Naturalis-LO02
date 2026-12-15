@@ -21,7 +21,9 @@ void showFace(std::ostream& output, const Card& card, Side side, std::bitset<4> 
     if (face.points != 0) {
         output << " +" << face.points;
     }
-    if (face.bonus == Bonus::HabitatVariety) {
+    if (face.bonus == Bonus::Corners) {
+        output << " +1 per covered corner";
+    } else if (face.bonus == Bonus::HabitatVariety) {
         output << " +1 per distinct neighboring habitat";
     } else if (face.bonus == Bonus::Evidence) {
         output << " +1 per visible " << symbolName(face.evidence) << " (max 3)";
@@ -36,7 +38,7 @@ void showFace(std::ostream& output, const Card& card, Side side, std::bitset<4> 
 
 void showGoal(std::ostream& output, std::size_t id)
 {
-    const auto& goal = goals().at(id);
+    const auto& goal = goals(true).at(id);
     output << goal.name << " | " << goal.points << " pts/group | " << goal.description << '\n';
 }
 

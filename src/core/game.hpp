@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/market.hpp"
+#include "core/tybor.hpp"
 #include "core/rules.hpp"
 #include <variant>
 #include "core/scoring.hpp"
@@ -29,7 +29,7 @@ struct TurnChanged { std::size_t seat; int round; };
 struct EndTriggered { EndReason reason; };
 struct FinalRoundStarted { int round; };
 struct GameFinished { EndReason reason; std::vector<std::size_t> winners; };
-using GameEvent = std::variant<GameStarted, CampPlaced, CardPlaced, CornerCovered,
+using GameEvent = std::variant<GameStarted, TyborMove, CampPlaced, CardPlaced, CornerCovered,
                                ResourceChanged, PointsEarned, CardDrawn, PlayerRested,
                                TurnChanged, EndTriggered, FinalRoundStarted, GameFinished>;
 
@@ -87,6 +87,7 @@ public:
     ActionResult playRival();
     bool canRest() const;
     bool drawAllowed() const { return stage_ != RoundStage::Final || rules_.drawOnFinalRound; }
+    bool isTybor() const { return rules_.opponent != Opponent::Ranger; }
     const RuleConfig& rules() const { return rules_; }
     const std::vector<GameEvent>& events() const { return events_; }
 
@@ -111,13 +112,13 @@ private:
     std::size_t seats() const;
 
     Catalog catalog_;
+    std::optional<Rival> rival_;
     Market market_;
     RuleConfig rules_;
     std::vector<GameEvent> events_;
     bool roundProgress_ = false;
     std::vector<Player> players_;
     std::array<std::size_t, RuleConfig::publicGoalCount> publicGoals_{};
-    std::optional<Rival> rival_;
     Phase phase_ = Phase::Setup;
     RoundStage stage_ = RoundStage::Regular;
     int round_ = 1;

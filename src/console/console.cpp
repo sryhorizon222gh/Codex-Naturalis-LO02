@@ -182,6 +182,13 @@ void showTurn(std::ostream& output, const Game& game)
         }
     }
     output << '\n';
+    if (game.isTybor()) {
+        output << "Tybor resources";
+        for (std::size_t i = 0; i < game.rival()->habitatVisits.size(); ++i) {
+            output << " | " << symbolName(static_cast<Symbol>(i)) << ' ' << game.rival()->habitatVisits[i];
+        }
+        output << '\n';
+    }
     showHand(output, game, "Hand");
     if (game.drawAllowed()) {
         showMarket(output, game);
@@ -313,8 +320,20 @@ bool play(std::istream& input, std::ostream& output, Game& game)
                 }
                 break;
             case Phase::Rival: {
+                const auto cursor = game.events().size();
                 const auto action = game.playRival();
-                if (action.card) {
+                if (game.isTybor()) {
+                    bool moved = false;
+                    for (auto i = cursor; i < game.events().size(); ++i) {
+                        if (auto move = std::get_if<TyborMove>(&game.events()[i])) {
+                            moved = true;
+                            output << "Tybor took " << game.catalog().at(move->card).name
+                                   << " from " << sourceName(move->source) << " | "
+                                   << explain(move->decision) << " | +" << move->points << " pts\n";
+                        }
+                    }
+                    if (!moved) output << "Tybor rested. No visible cards.\n";
+                } else if (action.card) {
                     output << "Ranger took " << game.catalog().at(*action.card).name << " from "
                            << sourceName(*action.source) << " | +" << action.points << " pts\n";
                 } else {
@@ -361,17 +380,33 @@ std::optional<std::vector<std::string>> readNames(std::istream& input, std::ostr
 
 int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, RuleConfig rules)
 {
-    output << "Canopy Transects V1.1.1\n1 solo vs Ranger | 2-4 local players\n";
+    output << "Canopy Transects V1.1.2\n1 vs Ranger | 2-4 local players\n";
     for (;;) {
         output << (rules.regularRounds ? "Quick (8 rounds + final)" : "Classic (no round cap)")
                << " | Type classic or quick to switch.\n";
+        output << "Deck: " << (rules.atlas ? "Atlas 102" : "Original 86")
+               << " | Type atlas or original to switch.\n"
+               << "Solo vs Tybor (Classic, Atlas): easy / tybor (standard) / hard\n";
         const auto line = read(input, output, "Players [1-4] or q > ");
         if (!line) break;
         if (*line == "quick" || *line == "classic") {
+            const bool atlas = rules.atlas;
             rules = *line == "quick" ? RuleConfig::quick() : RuleConfig::classic();
+            rules.atlas = atlas;
             continue;
         }
-        const auto playerCount = numberFrom(*line, 1, 4);
+        if (*line == "atlas" || *line == "original") {
+            rules.atlas = *line == "atlas";
+            continue;
+        }
+        auto selected = rules;
+        if (*line == "tybor" || *line == "standard" || *line == "easy" || *line == "hard") {
+            selected = RuleConfig::tybor(*line == "easy" ? Opponent::Easy :
+                                         *line == "hard" ? Opponent::Hard : Opponent::Standard);
+            output << "Tybor | Classic | Atlas 102 | " << *line << " | Beat Tybor to win.\n";
+        }
+        const auto playerCount = selected.opponent == Opponent::Ranger ?
+                                 numberFrom(*line, 1, 4) : std::optional<int>{1};
         if (!playerCount) {
             output << "Enter a player count from 1 to 4.\n";
             continue;
@@ -380,7 +415,7 @@ int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, Ru
         if (!names) {
             break;
         }
-        Game game(*names, seed++, rules);
+        Game game(*names, seed++, selected);
         if (!play(input, output, game)) {
             break;
         }

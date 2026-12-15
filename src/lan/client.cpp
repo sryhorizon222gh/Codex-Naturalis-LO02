@@ -73,6 +73,7 @@ std::optional<std::string> readNickname()
 
 void showLobby(const Json& view)
 {
+    std::cout << "Deck: " << (view.value("atlas", false) ? "Atlas 102" : "Original 86") << "\n";
     std::cout << "Mode: " << view.value("mode", "quick") << "\n";
     std::cout << "Room " << view.at("players").size() << '/' << view.at("target") << '\n';
     for (const auto& player : view.at("players")) {
@@ -318,7 +319,8 @@ int runLanClient(const std::string& host, int port)
     if (!sendJoin(socket)) {
         return 0;
     }
-    const auto catalog = makeCatalog();
+    const auto original = makeCatalog();
+    const auto atlas = makeCatalog(true);
     LineReader input;
     Json view;
     while (const auto line = input.read(socket, maxResponseSize)) {
@@ -332,7 +334,7 @@ int runLanClient(const std::string& host, int port)
                 showFinal(message.at("result"));
                 return 0;
             }
-            showState(message, catalog);
+            showState(message, message.value("atlas", false) ? atlas : original);
             view = std::move(message);
         } else if (type == "aborted") {
             std::cout << message.at("player").get<std::string>() << " disconnected. The game ended.\n";

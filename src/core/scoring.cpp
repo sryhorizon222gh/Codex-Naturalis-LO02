@@ -80,7 +80,7 @@ GoalScore scoreGoal(const Catalog& catalog, const Board& board, const Goal& goal
     return {goal.name, groups, groups * goal.points};
 }
 
-const std::vector<Goal>& goals()
+const std::vector<Goal>& goals(bool atlas)
 {
     using S = Symbol;
     static const std::vector<Goal> catalog{
@@ -99,7 +99,17 @@ const std::vector<Goal>& goals()
             {HabitatPattern{{{{0, 0}, S::Fern}, {{-1, -1}, S::Wind}, {{1, -1}, S::Rain}}},
              HabitatPattern{{{{0, 0}, S::Fern}, {{1, 1}, S::Wind}, {{-1, 1}, S::Rain}}}}}
     };
-    return catalog;
+    static const auto extended = [] {
+        auto all = catalog;
+        all.push_back({"Fern Bank", "Three Fern", 2, {3}, {}});
+        all.push_back({"Rain Gauge", "Three Rain", 2, {0, 3}, {}});
+        all.push_back({"Clay Bed", "Three Clay", 2, {0, 0, 3}, {}});
+        all.push_back({"Wind Map", "Three Wind", 2, {0, 0, 0, 3}, {}});
+        all.push_back({"Expedition", "Track, Sketch and Call", 3, {0, 0, 0, 0, 1, 1, 1}, {}});
+        all.push_back({"Echo", "Two Calls", 2, {0, 0, 0, 0, 0, 0, 2}, {}});
+        return all;
+    }();
+    return atlas ? extended : catalog;
 }
 
 }  // namespace canopy

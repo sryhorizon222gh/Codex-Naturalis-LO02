@@ -1,13 +1,52 @@
 # Canopy Transects
 
-**版本 1.1.1 · C++17 控制台卡牌游戏**
+**版本 1.1.2 · C++17 控制台卡牌游戏**
 
-每位玩家从一个营地出发，用手牌向四个对角扩展自己的地图。牌的正面可以获得即时分，背面可以提供稳定的栖息地符号。落牌会盖住旧牌的角，因此每一步既改变下一张牌的放置条件，也会影响终局目标。多人各自经营地图，单人则和自动对手 Ranger 争用同一个公共牌区。
+## 第一次玩，从这里开始
+
+### 开始 V1.1.2
+
+打开本目录下的 `build-v1.1.2\canopy_transects.exe`。如果只有源码，先按下方[玩法指南](#玩法指南)编译。每条指令输入后按 Enter。
+
+| 人数菜单输入 | 效果 |
+|---|---|
+| `tybor` 或 `standard` | 标准 Tybor，直接输入姓名开局 |
+| `easy` / `hard` | 简单或困难 Tybor |
+| `1` | 继续和 Ranger 对战 |
+| `2` / `3` / `4` | 同机多人 |
+| `atlas` / `original` | 切换到原创 102 张或原有 86 张牌组，随后输入人数 |
+| `quick` / `classic` | 快速或经典模式，随后输入人数 |
+
+Tybor 固定使用 Atlas 经典局，仅对本局生效。玩家先手，最终必须严格超过对手。对手从公共牌区左、右各取一张，行动原因会显示在牌名后。详细牌组差异、难度和缺牌处理见[更新说明](update.md)。下文中的原有牌组数量、例子与 Ranger 策略仅适用于对应模式。
+
+### 试着走一回合
+
+| 输入 | 会发生什么 |
+| --- | --- |
+| `b 1` | 营地用背面，选第一个个人目标。 |
+| `l 1 b` | 看第一张手牌背面可以放在哪里。开头是小写字母 **L**。 |
+| `p 1 b 1 1` | 把第一张手牌背面放在坐标 `(1,1)`。也可以把最后两个数字换成上一步列出的其他坐标。 |
+| `1` | 画面提示补牌时，选择牌区第一个位置。 |
+
+游戏目标是用手牌扩展自己的地图并得分，最后总分最高的人获胜。需要完整操作说明时，往下看[玩法指南](#玩法指南)。
+
+### 用两台电脑一起玩
+
+两台 Windows 电脑连到同一个可互通的 Wi-Fi，两人都使用相同的 V1.1.2 程序。下面以两个人、默认端口为例。
+
+1. **房主开服务器。** 在「下载」文件夹的空白处点右键，选择「在终端中打开」，输入 `.\canopy_transects.exe --server 2` 并按回车。看到 `Listening` 后，保持窗口开着。
+2. **房主先加入。** 在同一文件夹再打开一个终端窗口，输入 `.\canopy_transects.exe --join 127.0.0.1`，然后输入昵称。
+3. **朋友加入。** 房主另开终端运行 `ipconfig`，把 **Wi-Fi 下的 IPv4 地址**发给朋友。比如地址是 `192.168.1.23`，朋友就在自己的「下载」文件夹打开终端，输入 `.\canopy_transects.exe --join 192.168.1.23`，再输入昵称。请把示例地址换成房主发来的实际地址。
+4. **开始游戏。** 房主看到 `Room 2/2` 后输入 `start`。大家在自己的窗口看手牌，轮到自己时输入指令。三人或四人玩时，房主把第一步的 `2` 换成总人数。
+
+连不上时，先确认服务器窗口开着、朋友输入的是房主的 Wi-Fi IPv4 地址，以及两台电脑之间可以通信。若 Windows 防火墙弹窗，在信任的家庭网络上允许**专用网络**访问。更多细节见 [联机说明](update.md)。
+
+每位玩家从一个营地出发，用手牌向四个对角扩展自己的地图。牌的正面可以获得即时分，背面可以提供稳定的栖息地符号。落牌会盖住旧牌的角，因此每一步既改变下一张牌的放置条件，也会影响终局目标。多人各自经营地图，单人则和 Tybor 或 Ranger 争用同一个公共牌区。
 
 本说明适用于当前原型的原创牌组、目标和 Ranger 规则。
 
 - [玩法指南](#玩法指南)
-- [V1.1.1 更新、联机和验收说明](update.md)
+- [V1.1.2 更新、联机和验收说明](update.md)
 - [项目现状与优化规划](#项目现状与优化规划)
 - [项目构建思路](#项目构建思路)
 
@@ -18,15 +57,15 @@
 在包含 `CMakeLists.txt` 的项目目录打开 PowerShell。需要 CMake 3.20 或更新版本、Ninja，以及支持 C++17 的编译器。以下命令适用于本项目验证过的 Windows + MinGW 环境，运行前请确认 `g++`、`cmake` 和 `ninja` 可从终端调用。
 
 ```powershell
-cmake -S . -B build-v1.1.1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-v1.1.1
-.\build-v1.1.1\canopy_transects.exe
+cmake -S . -B build-v1.1.2 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-v1.1.2
+.\build-v1.1.2\canopy_transects.exe
 ```
 
 如需运行规则和控制台用例，构建后执行下列命令。
 
 ```powershell
-ctest --test-dir build-v1.1.1 --output-on-failure
+ctest --test-dir build-v1.1.2 --output-on-failure
 ```
 
 ### 2. 第一回合照着玩
@@ -34,9 +73,11 @@ ctest --test-dir build-v1.1.1 --output-on-failure
 默认经典模式。输入 quick 后回车切换到快速模式，输入 classic 可切回。也可以在启动命令末尾添加 --quick。选择模式后输入人数，返回菜单时会保留当前选择。输入 l 1 f 可在放牌阶段查看第一张手牌正面的合法坐标、各落点即时分和覆盖角数。启动后会看到以下菜单。每条指令输入完都按 Enter。
 
 ```text
-Canopy Transects V1.1.1
-1 solo vs Ranger | 2-4 local players
+Canopy Transects V1.1.2
+1 vs Ranger | 2-4 local players
 Classic (no round cap) | Type classic or quick to switch.
+Deck: Original 86 | Type atlas or original to switch.
+Solo vs Tybor (Classic, Atlas): easy / tybor (standard) / hard
 Players [1-4] or q >
 ```
 
@@ -284,7 +325,7 @@ Ranger 第一次取 Rain Survey 得 3 分，之后若取 Rain Field 得 1 分。
 
 ## 项目现状与优化规划
 
-当前版本为 `1.1.1`，程序名为 **Canopy Transects**。这是一个能从菜单运行到结算的 C++17 控制台原型。V1.1 新增了 Windows 局域网联机，玩法、数据和验证记录见 [更新说明](update.md)。工程按《LO02 Codex Naturalis 项目构建方案》的模块职责组织，牌组、计分参数、目标和 Ranger 自动对手采用原创设计。课程要求中的官方牌组、Tybor 和原版规则逐项验收仍是差距。
+当前版本为 `1.1.2`，程序名为 **Canopy Transects**。这是一个能从菜单运行到结算的 C++17 控制台原型。V1.1 新增了 Windows 局域网联机，玩法、数据和验证记录见 [更新说明](update.md)。工程按《LO02 Codex Naturalis 项目构建方案》的模块职责组织，牌组、计分参数、目标和 Ranger 自动对手采用原创设计。Tybor 已适配 Atlas，官方牌表与课程规则逐项验收仍待核对。
 
 ### 已构建的内容
 

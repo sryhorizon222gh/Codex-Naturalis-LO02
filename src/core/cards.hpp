@@ -23,7 +23,7 @@ inline constexpr std::array<Coord, 4> corners{{{-1, -1}, {1, -1}, {1, 1}, {-1, 1
 enum class Symbol { Fern, Rain, Clay, Wind, Track, Sketch, Call, Blank, Closed };
 enum class Kind { Base, Field, Survey };
 enum class Side { Front, Back };
-enum class Bonus { None, HabitatVariety, Evidence };
+enum class Bonus { None, HabitatVariety, Evidence, Corners };
 using Counts = std::array<int, 7>;
 
 int count(const Counts& counts, Symbol symbol);
@@ -60,6 +60,6 @@ private:
 };
 
 Symbol nextHabitat(Symbol habitat);
-Catalog makeCatalog();
+Catalog makeCatalog(bool atlas = false);
 
 }  // namespace canopy

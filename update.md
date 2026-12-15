@@ -1,6 +1,30 @@
-# Canopy Transects V1.1.1
+# Canopy Transects V1.1.2
 
-本目录从 V1.1 的源码、测试、依赖和文档独立复制，单独构建。未更换原创牌组、目标或 Ranger。玩法详见 [Readme](Readme.md)。
+独立开发目录，基于 release/1.1.1 的提交 4456759。保留默认 Original 86 和 Ranger。详见 [Readme](Readme.md)。
+
+## Atlas 102 与 Tybor
+
+Atlas 为原创扩展牌组，按基础规则书的组件数量组织，并非经逐张核验的官方牌表。使用 `atlas` 切换，或者启动时传入 `--atlas`。联机房主示例为 `.\build-v1.1.2\canopy_transects.exe --server 3 5555 --atlas --quick`。加入者不传牌组选项，程序根据服务器状态选用牌表。两个牌组的数字 ID 含义不同，所有参与者应使用 V1.1.2。
+
+| 内容 | Original | Atlas |
+|---|---:|---:|
+| 营地 | 4 | 6，新增 Estuary 与 Highland |
+| Field | 48 | 40，每生境十张，正面基础分调整为 0 或 1 |
+| Survey | 24 | 40，每生境增加三张 Link 与一张 Summit |
+| 目标 | 10 | 16，增加四个三同类生境目标、一个三种证据目标和一个双 Call 目标 |
+
+Link 的正面得分为 1 加本次覆盖角数，Summit 正面要求四个本生境与一个下一生境，固定五分。旧牌组分值保持不变。两套牌组均未完成大样本平衡评估。
+
+### Tybor 行动
+
+参照 [Bombyx 单人规则](https://studiobombyx.com/assets/CODEX_variante_FR.pdf) 并适配本项目符号。玩家先行动。开局先从洗好的 Field 中保留不同生境的牌，再创建公共市场和发牌。简单模式两种资源、零分，标准四种资源、零分，困难四种资源、四分。对手没有营地、手牌或秘密目标。
+
+每轮玩家结束行动后，Tybor 依次处理 A、B 两列。每列最多取一张，取走后立即补位，左列新增资源立即参与右列判断。
+
+1. 满足 Survey 需求时，弃掉该牌，只记印刷基础分，忽略其余加成，不消耗资源。
+2. 否则优先将五分或匹配公共目标的 Survey 背面加入资源。原创混合目标按列出的生境或牌面物品匹配，位置目标按首个图案的锚点生境匹配。
+3. 否则取 Field 背面作资源。缺牌约定为只剩 Survey 时将其作为资源，整列空则跳过，不抽暗牌替代。
+4. 同一回合处理完两列后再推进轮次。终局仅人类结算目标，平分判 Tybor 获胜。行动原因记录为 TyborMove 事件。
 
 ## 模式与启动
 
@@ -26,16 +50,16 @@
 
 ## 开一局
 
-在 V1.1.1 目录的 PowerShell 中启动服务器。这里开两人局，默认 TCP 端口是 `5555`。
+在 V1.1.2 目录的 PowerShell 中启动服务器。这里开两人局，默认 TCP 端口是 `5555`。
 
 ```powershell
-.\build-v1.1.1\canopy_transects.exe --server 2
+.\build-v1.1.2\canopy_transects.exe --server 2
 ```
 
 房主在另一个 PowerShell 窗口先加入，输入昵称。
 
 ```powershell
-.\build-v1.1.1\canopy_transects.exe --join 127.0.0.1
+.\build-v1.1.2\canopy_transects.exe --join 127.0.0.1
 ```
 
 其他玩家把同一个 `canopy_transects.exe` 复制到各自的 Windows 电脑。比如放在当前目录，房主的局域网地址为 `192.168.1.23`，就运行下面的命令并输入昵称。用房主电脑的 `ipconfig` 查看实际 Wi-Fi 或以太网 IPv4 地址。连接时需要允许其他设备访问房主的私有网络 TCP 端口。
@@ -64,24 +88,25 @@
 
 ## 连接与掉线
 
-房主服务器一次承载一局，结算后退出。开局前退出会释放座位，房主退出时由下一位已加入的玩家接任。开局后检测到玩家掉线，服务器会向其余玩家发送通知并结束本局。网络突然中断时，TCP 检测需要时间。若客户端正在等待键盘输入，会在继续提交命令时处理连接结束。V1.1.1 采用 TCP 明文，适用于可信局域网。
+房主服务器一次承载一局，结算后退出。开局前退出会释放座位，房主退出时由下一位已加入的玩家接任。开局后检测到玩家掉线，服务器会向其余玩家发送通知并结束本局。网络突然中断时，TCP 检测需要时间。若客户端正在等待键盘输入，会在继续提交命令时处理连接结束。V1.1.2 采用 TCP 明文，适用于可信局域网。
 
 ## 构建和验证
 
-从 V1.1.1 目录构建到 `build-v1.1.1`，该目录的 CMake 缓存对应新版路径。
+从 V1.1.2 目录构建到 `build-v1.1.2`，该目录的 CMake 缓存对应新版路径。
 
 ```powershell
-cmake -S . -B build-v1.1.1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-v1.1.1
-ctest --test-dir build-v1.1.1 --output-on-failure
+cmake -S . -B build-v1.1.2 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-v1.1.2
+ctest --test-dir build-v1.1.2 --output-on-failure
 ```
 
-## V1.1.1 验证记录
+## V1.1.2 验证记录
 
-Windows、MinGW GCC 15.2、Ninja、Release 构建。CTest 8/8 通过，组名为 board、scoring、market、multiplayer、solo、console、revision 和 lan。Windows 配置时需找到 Python 3 才会注册 lan 组。
+Windows、MinGW GCC 15.2、Ninja、Release 构建。CTest 9/9 通过，组名为 board、scoring、market、multiplayer、solo、console、revision、tybor 和 lan。Windows 配置时需找到 Python 3 才会注册 lan 组。
 
 - [revision](tests/revision.cpp) 覆盖封闭营地导致全员停滞、先手及末位触发、分数和牌堆及上限同时触发、事件顺序、非法操作无事件、资源预览与实际落牌一致。1～4 人 × 两种模式 × 十个种子，共 80 组条件，每组分别读取和不读取事件各运行一局，比较操作轨迹与结算分数。共 160 局，用于回归验证，不代表平衡性测试。
-- [lan](tests/lan.py) 在本机 TCP 回环完成两种模式各 2、3、4 人对局，验证私有信息、合法落点预览、过期请求、越权、分包与断线。两种模式均使用实际控制台客户端跑到结算。未测试两台实体电脑。
+- [tybor](tests/tybor.cpp) 三档各 50 个种子，共 150 局背面放置回归，另含三档控制台脚本、完整平局、资源更新、取牌优先级与缺牌测试。
+- [lan](tests/lan.py) 在本机 TCP 回环完成两套牌组、两种模式各 2、3、4 人对局，验证私有信息、合法落点预览、过期请求、越权、分包与断线。两种模式均使用实际控制台客户端跑到结算。未测试两台实体电脑。
 
 ### 设计稿 T01～T24 验收映射
 
@@ -96,7 +121,7 @@ Windows、MinGW GCC 15.2、Ninja、Release 构建。CTest 8/8 通过，组名为
 | T14 | 基础分和牌面奖励 | board、revision |
 | T15 | 重叠组合、跨目标复用 | scoring、revision |
 | T16～T17 | 多人目标分决胜及共享胜利 | multiplayer |
-| T18 | Tybor 同分 | 未实现，留待 Tybor 版本。solo 仅验证 Ranger |
+| T18 | Tybor 同分 | tybor 组通过完整 0 比 0 对局验证严格胜负 |
 | T19 | 无合法行动及僵局 | revision |
 | T20～T21 | 非本人操作和联机隐私 | multiplayer、lan |
 | T22 | 关闭表现层不影响结果 | 部分覆盖。revision 验证事件读取不影响游戏，动画和成就开关尚未实现 |

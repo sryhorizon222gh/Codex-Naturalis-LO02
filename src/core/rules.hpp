@@ -4,10 +4,22 @@
 
 namespace canopy {
 
+enum class Opponent { Ranger, Easy, Standard, Hard };
+
 struct RuleConfig {
     std::optional<int> regularRounds = std::nullopt;
     int triggerScore = 20;
     bool drawOnFinalRound = true;
+
+    bool atlas = false;
+    Opponent opponent = Opponent::Ranger;
+
+    static RuleConfig tybor(Opponent level) {
+        RuleConfig result;
+        result.atlas = true;
+        result.opponent = level;
+        return result;
+    }
 
     static constexpr int openingFields = 2;
     static constexpr int openingSurveys = 1;

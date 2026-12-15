@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CanopyTransects VERSION 1.1.1 LANGUAGES CXX)
+project(CanopyTransects VERSION 1.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,7 +14,7 @@ function(enable_project_warnings target)
 endfunction()
 
 add_library(canopy_rules src/core/cards.cpp src/core/board.cpp src/core/scoring.cpp
-                         src/core/market.cpp src/core/game.cpp)
+                         src/core/tybor.cpp src/core/market.cpp src/core/game.cpp)
 target_include_directories(canopy_rules PUBLIC src)
 enable_project_warnings(canopy_rules)
 
@@ -38,10 +38,10 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(canopy_tests tests/rules.cpp tests/flow.cpp tests/revision.cpp tests/console.cpp tests/main.cpp)
+    add_executable(canopy_tests tests/rules.cpp tests/flow.cpp tests/tybor.cpp tests/revision.cpp tests/console.cpp tests/main.cpp)
     target_link_libraries(canopy_tests PRIVATE canopy_console)
     enable_project_warnings(canopy_tests)
-    foreach(group board scoring market multiplayer solo console revision)
+    foreach(group board scoring market multiplayer solo console revision tybor)
         add_test(NAME ${group} COMMAND canopy_tests ${group})
     endforeach()
     if(WIN32)

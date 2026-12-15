@@ -110,7 +110,7 @@ Symbol nextHabitat(Symbol habitat)
     return habitats[(static_cast<std::size_t>(habitat) + 1) % habitats.size()];
 }
 
-Catalog makeCatalog()
+Catalog makeCatalog(bool atlas)
 {
     const std::array<const char*, 12> fieldNames{
         "Footpath", "Lookout", "Hide", "Creek Bend", "Field Post", "Gully",
@@ -134,12 +134,12 @@ Catalog makeCatalog()
             Face{{next, Symbol::Blank, habitat, Symbol::Sketch}, next});
 
         const Face back{openPorts, habitat};
-        for (std::size_t i = 0; i < fieldNames.size(); ++i) {
+        for (std::size_t i = 0; i < (atlas ? 10 : fieldNames.size()); ++i) {
             Face front{openPorts};
             front.ports[i % 4] = habitat;
             front.ports[(i + 1) % 4] = signs[i % signs.size()];
             front.ports[(i + 2) % 4] = i % 3 == 0 ? Symbol::Closed : next;
-            front.points = i % 3 == 0 ? 2 : 1;
+            front.points = (i % 3 == 0 ? 2 : 1) - (atlas ? 1 : 0);
             add(prefix + fieldNames[i], Kind::Field, habitat, front, back);
         }
 
@@ -155,7 +155,39 @@ Catalog makeCatalog()
             add(prefix + surveyNames[i], Kind::Survey, habitat, front, back);
         }
     }
-    return Catalog(std::move(cards));
+    if (atlas) {
+        // Original Atlas additions. IDs are local to this catalog.
+        add("Estuary", Kind::Base, Symbol::Rain,
+            Face{{Symbol::Rain, Symbol::Fern, Symbol::Call, Symbol::Blank}, Symbol::Clay},
+            Face{{Symbol::Wind, Symbol::Blank, Symbol::Rain, Symbol::Track}, Symbol::Fern});
+        add("Highland", Kind::Base, Symbol::Wind,
+            Face{{Symbol::Clay, Symbol::Wind, Symbol::Sketch, Symbol::Blank}, Symbol::Rain},
+            Face{{Symbol::Fern, Symbol::Call, Symbol::Blank, Symbol::Clay}, Symbol::Wind});
+        for (const auto h : habitats) {
+            const auto prefix = std::string(symbolName(h)) + " ";
+            const Face back{openPorts, h};
+            for (int i = 0; i < 3; ++i) {
+                Face front{openPorts, Symbol::Blank, 1, Bonus::Corners};
+                front.ports[i] = signs[i];
+                front.ports[(i + 1) % 4] = Symbol::Closed;
+                front.nativeNeeded = 2;
+                front.nextNeeded = 1;
+                add(prefix + "Link " + symbolName(signs[i]), Kind::Survey, h, front, back);
+            }
+            Face summit{openPorts, Symbol::Blank, 5};
+            summit.nativeNeeded = 4;
+            summit.nextNeeded = 1;
+            summit.ports[2] = Symbol::Closed;
+            add(prefix + "Summit", Kind::Survey, h, summit, back);
+        }
+    }
+    Catalog result(std::move(cards));
+    if (result.ids(Kind::Base).size() != (atlas ? 6U : 4U) ||
+        result.ids(Kind::Field).size() != (atlas ? 40U : 48U) ||
+        result.ids(Kind::Survey).size() != (atlas ? 40U : 24U)) {
+        throw std::logic_error("Unexpected catalog size.");
+    }
+    return result;
 }
 
 }  // namespace canopy

@@ -15,9 +15,9 @@ ADDRESS = os.environ.get("CANOPY_TEST_ADDRESS", "127.0.0.1")
 
 
 @contextlib.contextmanager
-def server(players, quick=False):
+def server(players, quick=False, atlas=False):
     with subprocess.Popen(
-        [EXE, "--server", str(players), "0"] + (["--quick"] if quick else []), stdout=subprocess.PIPE,
+        [EXE, "--server", str(players), "0"] + (["--quick"] if quick else []) + (["--atlas"] if atlas else []), stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True,
     ) as process:
         try:
@@ -76,8 +76,8 @@ def snapshots(peers):
     return states
 
 
-def play_game(count, quick=False):
-    with server(count, quick) as (port, process), contextlib.ExitStack() as stack:
+def play_game(count, quick=False, atlas=False):
+    with server(count, quick, atlas) as (port, process), contextlib.ExitStack() as stack:
         peers = setup_match(port, count, stack)
         peers[1].send("start")
         assert peers[1].read("error")["code"] == "unauthorized"
@@ -99,6 +99,7 @@ def play_game(count, quick=False):
         final_draws = 0
         for _ in range(180):
             public = states[0]
+            assert public["atlas"] == atlas
             assert public["mode"] == ("quick" if quick else "classic")
             assert public["drawOnFinalRound"] == (not quick)
             phase = public["phase"]
@@ -107,7 +108,11 @@ def play_game(count, quick=False):
                 assert len(public["result"]["rows"]) == count
                 assert public["result"]["winners"]
                 assert blind_draw and saw_final_round
-                assert final_draws == (0 if quick else count)
+                # After the last hidden card, the remaining seats draw from four face-up slots.
+                hidden = (80 if atlas else 72) - 3 * count - 4
+                closing_draws = (-hidden) % count
+                expected = 0 if quick else min(count, 4 - closing_draws)
+                assert final_draws == expected, (count, atlas, final_draws, expected)
                 assert public["result"]["endReason"] == ("round limit reached" if quick else "both decks emptied")
                 assert (public["round"] == 9 if quick else public["round"] > 9)
                 assert process.wait(timeout=4) == 0
@@ -163,6 +168,10 @@ def play_game(count, quick=False):
                 peer.send("draw", revision=revision, source=source)
 
             updated = snapshots(peers)
+            if phase == "place" and public["stage"] == "final":
+                available = any(slot.get("count", 0) or slot.get("cardId") is not None
+                                for slot in public["market"])
+                assert (updated[0]["phase"] == "draw") == (available and not quick)
             if phase == "place" and positions:
                 assert updated[actor]["you"]["visible"] == preview["after"]
             assert updated[0]["revision"] == last_revision + 1
@@ -207,8 +216,8 @@ def stream_and_disconnect():
         assert process.wait(timeout=4) == 0
 
 
-def console_client(quick):
-    with server(2, quick=quick) as (port, process), contextlib.ExitStack() as stack:
+def console_client(quick, atlas=False):
+    with server(2, quick=quick, atlas=atlas) as (port, process), contextlib.ExitStack() as stack:
         client = stack.enter_context(subprocess.Popen(
             [EXE, "--join", ADDRESS, str(port)], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -270,6 +279,7 @@ def console_client(quick):
         reader.join(timeout=4)
         transcript = "".join(output)
         assert "Legal coordinates" in transcript and "pts, covers" in transcript and "Final scores" in transcript, transcript
+        assert ("Deck: Atlas 102" if atlas else "Deck: Original 86") in transcript
         assert ("Mode: quick" if quick else "Mode: classic") in transcript
         assert ("do not draw" if quick else "Draw if available") in transcript
         for row in state["result"]["rows"]:
@@ -281,9 +291,12 @@ if __name__ == "__main__":
     for players in (2, 3, 4):
         play_game(players)
         play_game(players, quick=True)
+        play_game(players, atlas=True)
+        play_game(players, quick=True, atlas=True)
         print(f"{players}-player LAN game passed")
     stream_and_disconnect()
     print("TCP framing and disconnect handling passed")
     console_client(False)
     console_client(True)
+    console_client(False, atlas=True)
     print("Packaged console client played through final scores")
