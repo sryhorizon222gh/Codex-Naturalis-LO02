@@ -1,0 +1,255 @@
+#include "core/game.hpp"
+#include "window.hpp"
+#include <QApplication>
+#include <QComboBox>
+#include <QDir>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QRandomGenerator>
+#include <QShortcut>
+#include <QStackedWidget>
+#include <QVBoxLayout>
+
+using namespace canopy;
+namespace {
+QLabel* label(QVBoxLayout* layout, QString text, const char* id="")
+{
+    auto* l=new QLabel(text);
+    l->setTextFormat(Qt::PlainText);
+    l->setObjectName(id);
+    l->setWordWrap(true);
+    layout->addWidget(l);
+    return l;
+}
+
+QPushButton* button(QVBoxLayout* layout, QString text, const char* id)
+{
+    auto* b=new QPushButton(text);
+    b->setObjectName(id);
+    b->setCursor(Qt::PointingHandCursor);
+    layout->addWidget(b);
+    return b;
+}
+}
+
+Window::Window()
+{
+    setWindowTitle("Canopy Transects  ·  V1.2-alpha.1");
+    resize(1120,720);
+    setMinimumSize(860,600);
+    setStyleSheet(R"(
+        QWidget {color:#193f35; font:16px "Microsoft YaHei UI";}
+        QStackedWidget {background:#f7f1e0;}
+        QLabel#kicker {font:bold 12px Georgia; letter-spacing:2px; color:#865d2b;}
+        QLabel#title {font:bold 32px "Microsoft YaHei UI";}
+        QLabel#hint {font-size:14px; color:#577064;}
+        QLabel#version {font:13px Georgia; color:#765934;}
+        QLabel#notice {font-size:14px; color:#92451d;}
+        QPushButton,QComboBox,QLineEdit {background:#fffaf0; border:1px solid #cbbd99;
+            padding:7px 13px; min-height:22px; border-radius:6px;}
+        QPushButton {min-height:31px; text-align:left; padding-left:18px;}
+        QPushButton:hover,QPushButton:focus,QLineEdit:focus,QComboBox:focus {background:#f0e4c6; border-color:#89632d;}
+        QPushButton#solo,QPushButton#generate {background:#174f40;color:#fff5dc;border-color:#174f40;}
+        QPushButton#solo:hover,QPushButton#generate:hover {background:#286a55;}
+        QPushButton#back,QPushButton#exit,QPushButton#home {border:none;background:transparent; min-height:20px; padding:5px; color:#745326;}
+        QPushButton#back:hover,QPushButton#exit:hover,QPushButton#home:hover {background:#ebdfc1;}
+        QComboBox:disabled {color:#6b766e; background:#eee8d9;}
+    )");
+    auto* layout=new QHBoxLayout(this);
+    layout->setContentsMargins(0,0,0,0);
+    layout->setSpacing(0);
+    layout->addWidget(new Cover,55);
+    pages=new QStackedWidget;
+    pages->setMinimumWidth(410);
+    layout->addWidget(pages,45);
+    auto page=[&](QString caption) {
+        auto* w=new QWidget;
+        pages->addWidget(w);
+        auto* box=new QVBoxLayout(w);
+        box->setContentsMargins(42,22,42,22);
+        box->setSpacing(10);
+        box->addStretch();
+        label(box,caption,"kicker");
+        return box;
+    };
+    auto* menu=page("01    /    FIELD STATION");
+    label(menu,"林间调查手册","title");
+    label(menu,"选择游戏方式，预览本局的营地与目标。","hint");
+    menu->addSpacing(21);
+    connect(button(menu,"单人游戏     →","solo"),&QPushButton::clicked,this,[this]{openSetup(true);});
+    connect(button(menu,"同机多人     ·     2–4 人","local"),&QPushButton::clicked,this,[this]{openSetup(false);});
+    connect(button(menu,"玩法指南","guide"),&QPushButton::clicked,this,[this]{pages->setCurrentIndex(Guide);});
+    connect(button(menu,"退出游戏","exit"),&QPushButton::clicked,this,&QWidget::close);
+    menu->addSpacing(24);
+    label(menu,"V1.2-alpha.1     /     F11   Fullscreen","version");
+    label(menu,"图形版开放至开局预览。完整对局和联机请使用控制台版。","hint");
+    menu->addStretch();
+
+    auto* setup=page("02    /    SETUP");
+    heading=label(setup,"","title");
+    for (int i=0;i<4;++i) {
+        names[i]=new QLineEdit;
+        names[i]->setPlaceholderText(QString("玩家 %1 的姓名").arg(i+1));
+        names[i]->setMaxLength(20);
+        setup->addWidget(names[i]);
+    }
+    auto combo=[&](QStringList options, QString title) {
+        auto* c=new QComboBox;
+        c->setAccessibleName(title);
+        c->addItems(options);
+        setup->addWidget(c);
+        return c;
+    };
+    count=combo({"人数    ·    2 人","人数    ·    3 人","人数    ·    4 人"},"人数");
+    opponent=combo({"对手    ·    Ranger","Tybor    ·    简单","Tybor    ·    标准","Tybor    ·    困难"},"对手");
+    deck=combo({"牌组    ·    Original 86","牌组    ·    Atlas 102"},"牌组");
+    pace=combo({"模式    ·    经典","模式    ·    快速"},"模式");
+    for(auto* c : {count,opponent,deck,pace})
+        connect(c,&QComboBox::currentIndexChanged,this,&Window::refresh);
+    notice=label(setup,"","notice");
+    connect(button(setup,"生成开局预览     →","generate"),&QPushButton::clicked,this,&Window::preview);
+    auto addBack=[&](QVBoxLayout* l) {
+        connect(button(l,"←   返回","back"),&QPushButton::clicked,this,&Window::back);
+        l->addStretch();
+    };
+    addBack(setup);
+
+    auto* result=page("03    /    EXPEDITION");
+    label(result,"开局预览","title");
+    summary=label(result,"","summary");
+    result->addSpacing(12);
+    label(result,"仅展示公开目标与营地，不显示私人手牌。","hint");
+    connect(button(result,"重新发牌","deal"),&QPushButton::clicked,this,&Window::preview);
+    connect(button(result,"返回主菜单","home"),&QPushButton::clicked,this,[this]{pages->setCurrentIndex(Home);});
+    addBack(result);
+
+    auto* help=page("04    /    FIELD GUIDE");
+    label(help,"玩法指南","title");
+    label(help,"01    选择营地与目标");
+    label(help,"选择营地正反面，再从两张秘密目标中保留一张。两张公共目标由所有玩家共享。","hint");
+    label(help,"02    放牌与补牌");
+    label(help,"选择手牌的一面，覆盖地图上至少一个开放角。放牌前核对资源，放牌后结算即时分，再从公共区补一张。","hint");
+    label(help,"03    最后一轮");
+    label(help,"即时分达标或两个暗牌堆耗尽后，完成当轮再各行动一次。快速模式最多八个常规轮次。最后加上目标分。","hint");
+    label(help,"按 F11 切换全屏，按 Esc 返回。","notice");
+    addBack(help);
+    connect(new QShortcut(QKeySequence(Qt::Key_Escape),this),&QShortcut::activated,this,&Window::back);
+    connect(new QShortcut(QKeySequence(Qt::Key_F11),this),&QShortcut::activated,this,[this]{
+        if(isFullScreen()) { if(wasMaximized) showMaximized(); else showNormal(); }
+        else { wasMaximized=isMaximized(); showFullScreen(); }
+    });
+}
+
+void Window::back()
+{
+    if(isFullScreen() && pages->currentIndex()==Home) { showNormal(); return; }
+    pages->setCurrentIndex(pages->currentIndex()==Preview ? Setup : Home);
+}
+
+void Window::openSetup(bool single)
+{
+    solo=single;
+    heading->setText(solo?"单人游戏":"同机多人");
+    count->setVisible(!solo);
+    opponent->setVisible(solo);
+    pages->setCurrentIndex(Setup);
+    refresh();
+    names[0]->setFocus();
+}
+
+void Window::refresh()
+{
+    for(int i=1;i<4;++i) names[i]->setVisible(!solo && i<count->currentIndex()+2);
+    const bool tybor=solo && opponent->currentIndex()>0;
+    // Tybor has a fixed preset. Leave the editable deck and pace untouched.
+    deck->setVisible(!tybor);
+    pace->setVisible(!tybor);
+    notice->setText(tybor ? "Tybor 固定使用 Atlas 经典局，平分时玩家未获胜。" :
+        "姓名留空将使用默认玩家名。");
+}
+
+void Window::preview()
+{
+    const int n=solo ? 1 : count->currentIndex()+2;
+    std::vector<std::string> players;
+    QStringList labels;
+    for(int i=0;i<n;++i) {
+        auto name=names[i]->text().simplified();
+        if(name.isEmpty()) name=QString("玩家 %1").arg(i+1);
+        if(labels.contains(name,Qt::CaseInsensitive)) {
+            notice->setText("请为每位玩家使用不同的姓名。");
+            names[i]->setFocus();
+            return;
+        }
+        labels << name;
+        players.push_back(name.toStdString());
+    }
+    auto rules=pace->currentIndex()?RuleConfig::quick():RuleConfig::classic();
+    rules.atlas=deck->currentIndex()==1;
+    if(solo && opponent->currentIndex())
+        rules=RuleConfig::tybor(static_cast<Opponent>(opponent->currentIndex()));
+    Game game(players,QRandomGenerator::global()->generate(),rules);
+    QStringList lines;
+    lines << (solo ? opponent->currentText() : count->currentText())
+          << QString("%1   /   %2   /   %3 分收尾").arg(rules.atlas?"Atlas 102":"Original 86",
+             rules.regularRounds?"快速":"经典").arg(rules.scoreTarget(solo))
+          << "" << "营地分配";
+    for(int i=0;i<n;++i) {
+        const auto camp=QString::fromStdString(game.catalog().at(game.playerAt(i).camp).name);
+        const auto shortName=summary->fontMetrics().elidedText(labels[i],Qt::ElideMiddle,135);
+        lines << shortName+"   ·   "+camp;
+    }
+    summary->setToolTip(labels.join('\n'));
+    lines << "" << "公共目标";
+    for(auto id:game.publicGoals()) {
+        const auto& goal=game.objectivesTable().at(id);
+        lines << QString::fromStdString(goal.name)+QString("   ·   %1 分 / 组").arg(goal.points);
+    }
+    summary->setText(lines.join('\n'));
+    pages->setCurrentIndex(Preview);
+}
+
+bool Window::check(const QString& snapshots)
+{
+    auto click=[this](const char* id) {
+        pages->currentWidget()->findChild<QPushButton*>(id)->click();
+        QApplication::processEvents();
+    };
+    auto inspect=[&](Page expected, QString tag) {
+        QApplication::processEvents();
+        if(pages->currentIndex()!=expected || width()>1120 || height()>720) return false;
+        if(!snapshots.isEmpty()) return grab().scaledToWidth(700,Qt::SmoothTransformation)
+            .save(QDir(snapshots).filePath(tag+".png"));
+        return true;
+    };
+    if(!inspect(Home,"home")) return false;
+    click("solo");
+    opponent->setCurrentIndex(2);
+    if(deck->isVisible() || !inspect(Setup,"solo")) return false;
+    click("generate");
+    if(!summary->text().contains("Atlas 102") || !inspect(Preview,"tybor")) return false;
+    click("home");
+    resize(860,600);
+    click("local");
+    if(deck->currentIndex()!=0 || !deck->isVisible()) return false;
+    deck->setCurrentIndex(1);
+    count->setCurrentIndex(2);
+    pace->setCurrentIndex(1);
+    if(!inspect(Setup,"local")) return false;
+    names[0]->setText("林");
+    names[1]->setText("林");
+    click("generate");
+    if(pages->currentIndex()!=Setup) return false;
+    names[1]->setText("森林生态调查队第十二组野外记录员");
+    click("generate");
+    if(!inspect(Preview,"preview") || !summary->text().contains("12 分") ||
+       !summary->text().contains("玩家 4")) return false;
+    click("deal");
+    click("back");
+    click("back");
+    click("guide");
+    if(!inspect(Guide,"guide")) return false;
+    click("back");
+    return pages->currentIndex()==Home;
+}

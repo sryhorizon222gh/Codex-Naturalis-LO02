@@ -1,4 +1,28 @@
-# Canopy Transects
+# Canopy Transects V1.2-alpha.1
+
+## V1.2-alpha.1 图形界面
+
+双击 `build-alpha1\canopy_gui.exe`。请保留同目录的 Qt 和 MinGW DLL 以及 platforms 子目录。完整对局、联机和模拟仍由 `canopy_transects.exe` 与 `canopy_balance.exe` 提供。
+
+- 单人可选 Ranger 或三档 Tybor，Tybor 固定使用 Atlas 经典局。同机多人可选 2～4 人、两套牌组与两种节奏。
+- 姓名留空使用默认名，同局重名会收到提示。开局预览调用 V1.1.4 规则核心生成营地和公共目标，重新发牌会换用新种子。预览不保留可续玩的对局。
+- Esc 返回，F11 切换全屏。默认 1120 × 720，最小 860 × 600（逻辑像素）。
+- 当前范围截至开局预览，尚无 GUI 棋盘、放牌、补牌、结算及联机大厅。下文的完整玩法针对控制台版本。
+
+### 从源码构建 GUI
+
+本机使用 Qt 6.8.3 MinGW 64 位 qtbase、GCC 15.2、Ninja。Qt SDK 位于此副本的 build-sdk，未写入系统 PATH。其他机器请安装对应的 Qt 6 Widgets 开发包并通过 CMAKE_PREFIX_PATH 指定 Qt 前缀，使用匹配的编译器。本地 build-sdk 不随源码提交。仅构建控制台和模拟器时追加 `-DCANOPY_GUI=OFF`，无需 Qt。
+
+~~~powershell
+cmake -S . -B build-alpha1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-alpha1 -j 6
+ctest --test-dir build-alpha1 --output-on-failure
+.\build-alpha1\canopy_gui.exe
+~~~
+
+Windows 构建后自动复制核心运行库和 qwindows 平台插件。gui_navigation 测试使用隐藏窗口，覆盖页面切换、独立 Tybor 设置、中文姓名、重名、四人快速局门槛及重新发牌。可通过 `canopy_gui.exe --check build-alpha1` 将五个视图保存到已存在的 build-alpha1 目录。这里只验证了本机 Release 构建，尚未制作跨机器发行包。
+
+### V1.1.4 核心与控制台说明
 
 ## V1.1.4 平衡性测试
 
@@ -10,7 +34,7 @@
 
 ### 开始 V1.1.4
 
-打开本目录下的 `build-v1.1.4\canopy_transects.exe`。如果只有源码，先按下方[玩法指南](#玩法指南)编译。每条指令输入后按 Enter。
+打开本目录下的 `build-alpha1\canopy_transects.exe`。如果只有源码，先按下方[玩法指南](#玩法指南)编译。每条指令输入后按 Enter。
 
 | 人数菜单输入 | 效果 |
 |---|---|
@@ -61,15 +85,15 @@ Tybor 固定使用 Atlas 经典局，仅对本局生效。玩家先手，最终�
 在包含 `CMakeLists.txt` 的项目目录打开 PowerShell。需要 CMake 3.20 或更新版本、Ninja，以及支持 C++17 的编译器。以下命令适用于本项目验证过的 Windows + MinGW 环境，运行前请确认 `g++`、`cmake` 和 `ninja` 可从终端调用。
 
 ```powershell
-cmake -S . -B build-v1.1.4 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-v1.1.4
-.\build-v1.1.4\canopy_transects.exe
+cmake -S . -B build-alpha1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-alpha1
+.\build-alpha1\canopy_transects.exe
 ```
 
 如需运行规则和控制台用例，构建后执行下列命令。
 
 ```powershell
-ctest --test-dir build-v1.1.4 --output-on-failure
+ctest --test-dir build-alpha1 --output-on-failure
 ```
 
 ### 2. 第一回合照着玩
