@@ -36,7 +36,7 @@ QPushButton* button(QVBoxLayout* layout, QString text, const char* id)
 
 Window::Window()
 {
-    setWindowTitle("Canopy Transects  ·  V1.2-alpha.2");
+    setWindowTitle("Canopy Transects  ·  V1.2-alpha.3");
     resize(1120,720);
     setMinimumSize(860,600);
     setStyleSheet(R"(
@@ -51,8 +51,8 @@ Window::Window()
             padding:7px 13px; min-height:22px; border-radius:6px;}
         QPushButton {min-height:31px; text-align:left; padding-left:18px;}
         QPushButton:hover,QPushButton:focus,QLineEdit:focus,QComboBox:focus {background:#f0e4c6; border-color:#89632d;}
-        QPushButton#solo,QPushButton#generate {background:#174f40;color:#fff5dc;border-color:#174f40;}
-        QPushButton#solo:hover,QPushButton#generate:hover {background:#286a55;}
+        QPushButton#practice,QPushButton#play,QPushButton#generate {background:#174f40;color:#fff5dc;border-color:#174f40;}
+        QPushButton#practice:hover,QPushButton#play:hover,QPushButton#generate:hover {background:#286a55;}
         QPushButton#back,QPushButton#exit,QPushButton#home {border:none;background:transparent; min-height:20px; padding:5px; color:#745326;}
         QPushButton#back:hover,QPushButton#exit:hover,QPushButton#home:hover {background:#ebdfc1;}
         QComboBox:disabled {color:#6b766e; background:#eee8d9;}
@@ -65,6 +65,9 @@ Window::Window()
     root->addWidget(landing);
     gallery=new Gallery;
     root->addWidget(gallery);
+    table=new Table;
+    root->addWidget(table);
+    table->home=[this]{pages->setCurrentIndex(Home);root->setCurrentIndex(0);};
     connect(gallery->back,&QPushButton::clicked,this,&Window::back);
     auto* layout=new QHBoxLayout(landing);
     layout->setContentsMargins(0,0,0,0);
@@ -86,7 +89,11 @@ Window::Window()
     auto* menu=page("01    /    FIELD STATION");
     label(menu,"林间调查手册","title");
     label(menu,"选择游戏方式，预览本局的营地与目标。","hint");
-    menu->addSpacing(21);
+    menu->addSpacing(6);
+    connect(button(menu,"棋盘练习     →","practice"),&QPushButton::clicked,this,[this]{
+        root->setCurrentWidget(table);
+        table->start(std::make_unique<Game>(std::vector<std::string>{"玩家"},QRandomGenerator::global()->generate()));
+    });
     connect(button(menu,"单人游戏     →","solo"),&QPushButton::clicked,this,[this]{openSetup(true);});
     connect(button(menu,"同机多人     ·     2–4 人","local"),&QPushButton::clicked,this,[this]{openSetup(false);});
     connect(button(menu,"卡牌图鉴     ·     86 / 102","gallery"),&QPushButton::clicked,this,[this]{
@@ -95,9 +102,9 @@ Window::Window()
     });
     connect(button(menu,"玩法指南","guide"),&QPushButton::clicked,this,[this]{pages->setCurrentIndex(Guide);});
     connect(button(menu,"退出游戏","exit"),&QPushButton::clicked,this,&QWidget::close);
-    menu->addSpacing(24);
-    label(menu,"V1.2-alpha.2     /     F11   Fullscreen","version");
-    label(menu,"图形版开放至开局预览。完整对局和联机请使用控制台版。","hint");
+    menu->addSpacing(6);
+    label(menu,"V1.2-alpha.3     /     F11   Fullscreen","version");
+    label(menu,"练习默认营地背面和首张秘密目标。联机请使用控制台版。","hint");
     menu->addStretch();
 
     auto* setup=page("02    /    SETUP");
@@ -132,8 +139,13 @@ Window::Window()
     auto* result=page("03    /    EXPEDITION");
     label(result,"开局预览","title");
     summary=label(result,"","summary");
-    result->addSpacing(12);
-    label(result,"仅展示公开目标与营地，不显示私人手牌。","hint");
+    result->setSpacing(5);
+    label(result,"练习自动选择营地背面和首张秘密目标。","hint");
+    connect(button(result,"进入棋盘练习     →","play"),&QPushButton::clicked,this,[this]{
+        if(!pending) return;
+        root->setCurrentWidget(table);
+        table->start(std::move(pending));
+    });
     connect(button(result,"重新发牌","deal"),&QPushButton::clicked,this,&Window::preview);
     connect(button(result,"返回主菜单","home"),&QPushButton::clicked,this,[this]{pages->setCurrentIndex(Home);});
     addBack(result);
@@ -141,7 +153,7 @@ Window::Window()
     auto* help=page("04    /    FIELD GUIDE");
     label(help,"玩法指南","title");
     label(help,"01    选择营地与目标");
-    label(help,"选择营地正反面，再从两张秘密目标中保留一张。两张公共目标由所有玩家共享。","hint");
+    label(help,"练习自动选择营地背面与首张秘密目标。两张公共目标由所有玩家共享。","hint");
     label(help,"02    放牌与补牌");
     label(help,"选择手牌的一面，覆盖地图上至少一个开放角。放牌前核对资源，放牌后结算即时分，再从公共区补一张。","hint");
     label(help,"03    最后一轮");
@@ -157,6 +169,7 @@ Window::Window()
 
 void Window::back()
 {
+    if(root->currentWidget()==table) {table->escape();return;}
     if(root->currentWidget()==gallery) { root->setCurrentIndex(0); return; }
     if(isFullScreen() && pages->currentIndex()==Home) { showNormal(); return; }
     pages->setCurrentIndex(pages->currentIndex()==Preview ? Setup : Home);
@@ -204,25 +217,33 @@ void Window::preview()
     rules.atlas=deck->currentIndex()==1;
     if(solo && opponent->currentIndex())
         rules=RuleConfig::tybor(static_cast<Opponent>(opponent->currentIndex()));
-    Game game(players,QRandomGenerator::global()->generate(),rules);
+    pending=std::make_unique<Game>(players,QRandomGenerator::global()->generate(),rules);
+    const auto& game=*pending;
     QStringList lines;
     lines << (solo ? opponent->currentText() : count->currentText())
           << QString("%1   /   %2   /   %3 分收尾").arg(rules.atlas?"Atlas 102":"Original 86",
              rules.regularRounds?"快速":"经典").arg(rules.scoreTarget(solo))
-          << "" << "营地分配";
+          << "营地分配";
     for(int i=0;i<n;++i) {
         const auto camp=QString::fromStdString(game.catalog().at(game.playerAt(i).camp).name);
         const auto shortName=summary->fontMetrics().elidedText(labels[i],Qt::ElideMiddle,135);
         lines << shortName+"   ·   "+camp;
     }
     summary->setToolTip(labels.join('\n'));
-    lines << "" << "公共目标";
+    lines << "公共目标";
     for(auto id:game.publicGoals()) {
         const auto& goal=game.objectivesTable().at(id);
         lines << QString::fromStdString(goal.name)+QString("   ·   %1 分 / 组").arg(goal.points);
     }
     summary->setText(lines.join('\n'));
     pages->setCurrentIndex(Preview);
+}
+
+bool Window::checkBoard(const QString& dir)
+{
+    pages->findChild<QPushButton*>("practice")->click();
+    QApplication::processEvents();
+    return root->currentWidget()==table && table->check(dir);
 }
 
 bool Window::checkCards(const QString& snapshots)
@@ -278,5 +299,9 @@ bool Window::check(const QString& snapshots)
     click("guide");
     if(!inspect(Guide,"guide")) return false;
     click("back");
-    return pages->currentIndex()==Home;
+    if(!inspect(Home,"home-small") || size()!=QSize(860,600)) return false;
+    click("solo");
+    click("generate");
+    click("play");
+    return root->currentWidget()==table && !pending;
 }
