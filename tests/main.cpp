@@ -9,7 +9,7 @@ int main(int argc, char* argv[])
 {
     const std::pair<std::string_view, void (*)()> groups[]{
         {"board", boardTests}, {"scoring", scoringTests}, {"market", marketTests},
-        {"multiplayer", multiplayerTests}, {"solo", soloTests}, {"console", consoleTests}
+        {"multiplayer", multiplayerTests}, {"tybor", tyborTests}, {"revision", revisionTests}, {"solo", soloTests}, {"console", consoleTests}
     };
 
     try {

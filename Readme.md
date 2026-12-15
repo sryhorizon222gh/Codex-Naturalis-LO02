@@ -1,14 +1,95 @@
-# Canopy Transects
+# Canopy Transects V1.2-beta.1
 
-**版本 1.1.0 · C++17 控制台卡牌游戏**
+## Windows x64 本地试玩
+
+[下载单文件 EXE](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.2-beta.1/Canopy-Transects-V1.2-beta.1-win64.exe) 。双击启动，退出后自动清理临时游戏目录。启动器依赖 Windows .NET Framework 4.5 或以上。需要查看指南和许可时可下载 ZIP。源码构建后先执行 python package.py，再执行 .\portable.ps1 生成 EXE。
+
+[试玩 ZIP](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.2-beta.1/Canopy-Transects-V1.2-beta.1-win64.zip) 请完整解压，再双击文件夹内的 `canopy_gui.exe`。也可以下载[单文件 EXE](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.2-beta.1/Canopy-Transects-V1.2-beta.1-win64.exe)。无需配置开发工具。首次建议选「棋盘练习」，参阅[中文快速指南](distribution/快速指南.txt)。
+
+## V1.2-beta.1 图形界面
+
+从源码构建后双击 `build-beta1\canopy_gui.exe`。请保留同目录的 Qt 和 MinGW DLL 以及 platforms 子目录。联机和模拟仍由 `canopy_transects.exe` 与 `canopy_balance.exe` 提供。
+
+- 单人可选 Ranger 或三档 Tybor，Tybor 固定使用 Atlas 经典局。同机多人可选 2～4 人、两套牌组与两种节奏。
+- 姓名留空使用默认名，同局重名会收到提示。开局预览调用 V1.1.4 规则核心生成营地和公共目标，重新发牌会换用新种子。点击「开始对局」沿用预览中的同一局。
+- Esc 返回，F11 切换全屏。默认 1120 × 720，最小 860 × 600（逻辑像素）。
+- 图形版支持本地完整对局，未提供联机大厅。下文的命令行玩法针对控制台版本。
+
+### 开局与对局
+
+选择「单人游戏」或「同机多人」，配置规则后生成开局预览，点击「开始对局」。查看起始手牌，选择营地正面或背面，再从两张秘密目标中保留一张，两项选完才能确认。按 Esc 暂停后可以继续选择。同机玩家按座位依次确认，全部确认后交给规则核心选定的先手。
+
+「棋盘练习」保留为快捷入口，直接进入单人 Ranger 经典局，自动选营地背面和第一张秘密目标。
+
+1. 点击底部手牌，按 F 或点「翻面」。金色虚线框表示当前牌面的合法位置。悬停可查看预计得分、覆盖角数与资源变化，橙色圆圈标记被覆盖的角。
+2. 点击落点中央确认放牌。确认前可在棋盘上右键取消，或再点一次选中的手牌。按住左键拖动平移，滚轮缩放，空格适应全局。
+3. 在右侧选择明牌或暗抽。悬停卡牌查看牌面信息，点击目标进度查看条件，悬停顶栏查看分数。单人对手自动行动，同机换手时由下一位玩家点击「继续」。
+4. 悬停手牌或明牌可放大。点击「看牌」或在棋盘按 I，切换查看手牌和四个公共明牌位置。详情按顺时针列出四角、中心、生境、分值、条件与奖励。补牌阶段想先看牌时请用这个入口，直接点可选明牌会补牌。暗牌不可查看。
+5. 资源不足会列出缺口。资源充足却无合法落点时，可翻面或换牌。所有牌面都无法放置时可以休整。
+6. 开局和棋盘均可打开指南。Esc 从指南、详情、排行和目标页返回。棋盘上 Esc 先取消选牌，再暂停。中途放弃或关闭窗口需要确认，取消后继续本局。
+7. 结算选择「再来一局」会沿用玩家、对手难度、牌组与节奏，以新种子重新发牌。正式局重新选择营地及目标，练习仍自动开局。
+
+### 排行、目标与终局
+
+- 点击「实时排行」可按当前分数查看名次。同分并列。点选玩家可缩放、平移其公开棋盘，手牌和秘密目标不会展示。Ranger 和 Tybor 使用收集机制，单人局显示它们的分数及各生境收集数量。
+- 右侧显示目标完成组数与预计分数。点击「目标进度」查看数量目标下一组还缺的符号、位置目标的可行方向，以及按当前棋盘估算的总分。目标分可能随覆盖而变化，终局才计入总分。按 Esc 返回时保留原有选牌。
+- 终局展示获胜者、结束原因、每位玩家的即时分、逐项目标组数与得分及总分。多人总分相同时先比较目标分，仍相同则并列。对战 Ranger 平分则并列，对战 Tybor 平分则 Tybor 获胜。
+- [流程界面](src/gui/flow.cpp) 使用底层规则提供的开局、目标计算、公开事件和终局结果。
+
+[棋盘](src/gui/boardview.cpp) 按出牌顺序叠放，使用规则核心的合法位置与预览结果。[对局界面](src/gui/table.cpp) 调用原有放牌、补牌、对手及结算流程。gui_board 使用固定种子测试 Ranger、标准 Tybor、双人及四人同机局。从项目根目录运行 `.\build-beta1\canopy_gui.exe --board build-beta1` 可导出开局、棋盘、补牌、排行、目标与结算截图。
+
+### 卡牌图鉴
+
+从主菜单进入「卡牌图鉴」。左侧选择 Original 86 或 Atlas 102、多人或单人规则，以及营地、野外牌、调查牌或目标牌。点选牌名后可用左右方向键切换，F 翻面，Esc 返回。图鉴不影响开局配置，也不会读取玩家手牌。
+
+- 卡角按左上、右上、右下、左下排列。圆圈表示可覆盖的空角，叉号表示封闭角。卡面上方显示即时分与奖励，下方显示资源条件。图标与中文说明对应。卡名在图鉴背面保留，方便查阅。
+- 数量目标列出每组所需符号。位置目标按编号分别展示各个可行方向。切换规则时保留当前卡牌，便于比较 Summit 门槛和目标分值。
+- [卡面绘制](src/gui/cardart.cpp) 使用 Qt 矢量图形动态生成四种生境风景、角标与图案，同类牌共享美术模板。[图鉴页面](src/gui/gallery.cpp) 读取规则核心的牌表和目标。
+- gui_cards 遍历两套牌组、两种规则下的 648 个普通牌面与 52 个目标视图，检查列表数量、目标引用、翻面差异和切换行为。可执行 `canopy_gui.exe --cards build-beta1` 导出代表性样张。该测试不逐像素验证所有图标的语义。
+
+### 从源码构建 GUI
+
+本机使用 Qt 6.8.3 MinGW 64 位 qtbase、GCC 15.2、Ninja。Qt SDK 位于此副本的 build-sdk，未写入系统 PATH。其他机器请安装对应的 Qt 6 Widgets 开发包并通过 CMAKE_PREFIX_PATH 指定 Qt 前缀，使用匹配的编译器。本地 build-sdk 不随源码提交。仅构建控制台和模拟器时追加 `-DCANOPY_GUI=OFF`，无需 Qt。
+
+~~~powershell
+cmake -S . -B build-beta1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-beta1 -j 6
+ctest --test-dir build-beta1 --output-on-failure
+.\build-beta1\canopy_gui.exe
+~~~
+
+Windows 构建后自动复制核心运行库和 qwindows 平台插件。gui_navigation 测试使用隐藏窗口，覆盖页面切换、独立 Tybor 设置、中文姓名、重名、四人快速局门槛及重新发牌。可通过 `canopy_gui.exe --check build-beta1` 将导航视图保存到已存在的 build-beta1 目录。新增 `gui_safety` 可通过 `--safety build-beta1` 导出看牌、指南、交接等视图。四种截图参数均需等待 GUI 进程结束并核对退出码。
+
+### 打包与验证
+
+在项目根目录执行 `python package.py`。脚本从 `build-beta1` 复制 Release GUI、Qt 和 MinGW 运行库及 qwindows 插件，附上 `distribution` 内的指南与许可，在 `dist` 生成目录、ZIP 和 SHA-256 校验文件。更换 Qt 或编译器版本时需同步核对依赖及许可。游戏图形由 Qt 运行时绘制。
+
+本机已从独立目录解压验证。尚未在另一台电脑或全新 Windows 系统测试。[版本说明](update.md) 记录测试范围与限制。
+
+### V1.1.4 核心与控制台说明
+
+## V1.1.4 平衡性测试
+
+本版基于 V1.1.3，仅调整多人规则。两套牌组下 Understory、Dry Air、Four Habitats 每组分别为 1、1、2 分，三个位置目标接受左右镜像，仍禁止同一目标重复用牌。Atlas 多人 Summit 需要三个本生境和一个下一生境，快速多人局达 12 分触发收尾。其余模式维持 20 分。单人沿用旧规则。查看[实验结论与复现方法](balance/README.md)及[17,800 局统计报告](balance/report.md)。
+
+**版本 1.1.4 · C++17 控制台卡牌游戏**
 
 ## 第一次玩，从这里开始
 
-### 下载并打开
+### 开始 V1.1.4
 
-1. 在 Windows 电脑上点击 [下载 V1.1 游戏（canopy_transects.exe）](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.1.0/canopy_transects.exe)。
-2. 下载完成后，打开「下载」文件夹，双击 `canopy_transects.exe`。出现黑色文字窗口就是游戏。每输入一条指令，都按一下 **Enter（回车）**。
-3. 一个人玩就输入 `1`。几个人共用一台电脑，就输入人数 `2`、`3` 或 `4`，然后按提示输入名字。多人共用电脑时，看到交接提示就把键盘交给提示里的玩家。
+打开本目录下的 `build-beta1\canopy_transects.exe`。如果只有源码，先按下方[玩法指南](#玩法指南)编译。每条指令输入后按 Enter。
+
+| 人数菜单输入 | 效果 |
+|---|---|
+| `tybor` 或 `standard` | 标准 Tybor，直接输入姓名开局 |
+| `easy` / `hard` | 简单或困难 Tybor |
+| `1` | 继续和 Ranger 对战 |
+| `2` / `3` / `4` | 同机多人 |
+| `atlas` / `original` | 切换到原创 102 张或原有 86 张牌组，随后输入人数 |
+| `quick` / `classic` | 快速或经典模式，随后输入人数 |
+
+Tybor 固定使用 Atlas 经典局，仅对本局生效。玩家先手，最终必须严格超过对手。对手从公共牌区左、右各取一张，行动原因会显示在牌名后。详细牌组差异、难度和缺牌处理见[更新说明](update.md)。下文中的原有牌组数量、例子与 Ranger 策略仅适用于对应模式。
 
 ### 试着走一回合
 
@@ -23,7 +104,7 @@
 
 ### 用两台电脑一起玩
 
-两台 Windows 电脑连到同一个可互通的 Wi-Fi，两人都下载上面的游戏文件。下面以两个人、默认端口为例。
+两台 Windows 电脑连到同一个可互通的 Wi-Fi，两人都使用相同的 V1.1.4 程序。下面以两个人、默认端口为例。
 
 1. **房主开服务器。** 在「下载」文件夹的空白处点右键，选择「在终端中打开」，输入 `.\canopy_transects.exe --server 2` 并按回车。看到 `Listening` 后，保持窗口开着。
 2. **房主先加入。** 在同一文件夹再打开一个终端窗口，输入 `.\canopy_transects.exe --join 127.0.0.1`，然后输入昵称。
@@ -32,12 +113,12 @@
 
 连不上时，先确认服务器窗口开着、朋友输入的是房主的 Wi-Fi IPv4 地址，以及两台电脑之间可以通信。若 Windows 防火墙弹窗，在信任的家庭网络上允许**专用网络**访问。更多细节见 [联机说明](update.md)。
 
-每位玩家从一个营地出发，用手牌向四个对角扩展自己的地图。牌的正面可以获得即时分，背面可以提供稳定的栖息地符号。落牌会盖住旧牌的角，因此每一步既改变下一张牌的放置条件，也会影响终局目标。多人各自经营地图，单人则和自动对手 Ranger 争用同一个公共牌区。
+每位玩家从一个营地出发，用手牌向四个对角扩展自己的地图。牌的正面可以获得即时分，背面可以提供稳定的栖息地符号。落牌会盖住旧牌的角，因此每一步既改变下一张牌的放置条件，也会影响终局目标。多人各自经营地图，单人则和 Tybor 或 Ranger 争用同一个公共牌区。
 
 本说明适用于当前原型的原创牌组、目标和 Ranger 规则。
 
 - [玩法指南](#玩法指南)
-- [V1.1 局域网联机和更新说明](update.md)
+- [V1.1.4 更新、联机和验收说明](update.md)
 - [项目现状与优化规划](#项目现状与优化规划)
 - [项目构建思路](#项目构建思路)
 
@@ -48,24 +129,27 @@
 在包含 `CMakeLists.txt` 的项目目录打开 PowerShell。需要 CMake 3.20 或更新版本、Ninja，以及支持 C++17 的编译器。以下命令适用于本项目验证过的 Windows + MinGW 环境，运行前请确认 `g++`、`cmake` 和 `ninja` 可从终端调用。
 
 ```powershell
-cmake -S . -B build-v1.1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-v1.1
-.\build-v1.1\canopy_transects.exe
+cmake -S . -B build-beta1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-beta1
+.\build-beta1\canopy_transects.exe
 ```
 
 如需运行规则和控制台用例，构建后执行下列命令。
 
 ```powershell
-ctest --test-dir build-v1.1 --output-on-failure
+ctest --test-dir build-beta1 --output-on-failure
 ```
 
 ### 2. 第一回合照着玩
 
-启动后会看到以下菜单。每条指令输入完都按 Enter。
+默认经典模式。输入 quick 后回车切换到快速模式，输入 classic 可切回。也可以在启动命令末尾添加 --quick。选择模式后输入人数，返回菜单时会保留当前选择。输入 l 1 f 可在放牌阶段查看第一张手牌正面的合法坐标、各落点即时分和覆盖角数。启动后会看到以下菜单。每条指令输入完都按 Enter。
 
 ```text
-Canopy Transects
-1 solo vs Ranger | 2-4 local players
+Canopy Transects V1.1.4
+1 vs Ranger | 2-4 local players
+Classic (no round cap) | Type classic or quick to switch.
+Deck: Original 86 | Type atlas or original to switch.
+Solo vs Tybor (Classic, Atlas): easy / tybor (standard) / hard
 Players [1-4] or q >
 ```
 
@@ -116,7 +200,7 @@ p 1 b 1 1
 | `Map` | 当前玩家已经放好的牌。每一行给出坐标、牌名、朝向和角的状态。 |
 | `Visible` | 当前地图上可见的符号及数量。没有显示的符号数量为 0。 |
 | `Hand` | 当前手牌，编号从 1 开始，每张都展示正反面。放牌后编号会随剩余手牌重新排列，下次请以最新列表为准。 |
-| `Market` | 公共区，显示明牌正面及两叠暗牌的剩余数量。人类最后一轮无需补牌，画面会省略这个区域。 |
+| `Market` | 公共区，显示明牌正面及两叠暗牌的剩余数量。快速模式人类最后一轮无需补牌，画面会省略这个区域。 |
 
 #### 牌的种类和正反面
 
@@ -214,7 +298,7 @@ b [NW/NE/SE/SW Clay/open/Rain/Sketch; center Clay]
 
 取走明牌后，程序从同类暗牌堆补回原槽。如果那叠暗牌已经抽空，原槽显示 `empty`。暗牌堆显示 `0 left` 时，同类的剩余明牌仍可取。盲抽只减少对应暗牌堆的数量。补到的牌加入手牌末尾，普通局面通常恢复到 3 张手牌。
 
-补牌成功后立即交接。如果公共区所有来源都空，程序直接结束本次行动。进入最后一轮后，人类放牌仍然计分，程序直接交接。
+补牌成功后立即交接。如果公共区所有来源都空，程序直接结束本次行动。最后一轮仍计分。经典模式有牌可补时继续补牌，快速模式人类直接交接。
 
 如果手中所有牌的两面都没有合法位置，或手牌已经用空，界面会提示输入 `rest`。休息跳过放置且不计分。常规轮次中手牌少于 3 张、且公共区有牌时，可以补 1 张；其余情况直接交接。有合法放置时输入 `rest` 会被拒绝。
 
@@ -228,9 +312,9 @@ b [NW/NE/SE/SW Clay/open/Rain/Sketch; center Clay]
 
 | 英文目标 | 每组需要 | 每组分数 |
 | --- | --- | ---: |
-| Understory | 1 Fern + 1 Rain | 2 |
-| Dry Air | 1 Clay + 1 Wind | 2 |
-| Four Habitats | Fern、Rain、Clay、Wind 各 1 个 | 4 |
+| Understory | 1 Fern + 1 Rain | 多人 1，单人 2 |
+| Dry Air | 1 Clay + 1 Wind | 多人 1，单人 2 |
+| Four Habitats | Fern、Rain、Clay、Wind 各 1 个 | 多人 2，单人 4 |
 | Field Record | 1 Track + 1 Sketch | 3 |
 | Listening Posts | 2 Call + 1 Wind | 3 |
 | Rain Prints | 2 Rain + 1 Track | 3 |
@@ -240,7 +324,7 @@ b [NW/NE/SE/SW Clay/open/Rain/Sketch; center Clay]
 
 #### 位置目标
 
-位置目标按地图上**牌的固有栖息地**匹配，营地也可以参加。卡牌正反面和当前角上的符号不影响其固有栖息地。下表的方向都相对于中间那张牌，要按表中列明的方向摆放。
+位置目标按地图上**牌的固有栖息地**匹配，营地也可以参加。卡牌正反面和当前角上的符号不影响其固有栖息地。下表的方向都相对于中间那张牌，单人按表中方向摆放，多人也可将整组左右翻转。
 
 | 英文目标 | 中心牌 | 另外两张牌的相对位置 | 每组分数 |
 | --- | --- | --- | ---: |
@@ -280,9 +364,11 @@ Ranger 第一次取 Rain Survey 得 3 分，之后若取 Rain Field 得 1 分。
 
 | 触发条件 | 说明 |
 | --- | --- |
-| 刚行动的一方即时分达到 **20** | 人类只看落牌即时分。Ranger 用它当前的取牌分和已获得的栖息地奖励。达到 20 的常规行动仍按正常流程补完牌。 |
-| Field 和 Survey 两叠暗牌都耗尽 | 判断的是两叠暗牌，明牌槽里仍可能留着牌。完整默认牌组的常规补牌次数不足以耗尽两叠暗牌，缩小牌组的测试局用来覆盖这条规则。 |
-| 已完成 **8 个常规轮次** | 前面没有提前触发时，第 9 轮就是最后一轮。 |
+| 刚行动的一方即时分达到 **12（Atlas 多人快速）或 20（其他）** | 人类只看落牌即时分。Ranger 用它当前的取牌分和已获得的栖息地奖励。达到门槛的常规行动仍按正常流程补完牌。 |
+| Field 和 Survey 两叠暗牌都耗尽 | 判断的是两叠暗牌，明牌槽里仍可能留着牌。经典模式没有固定轮数上限。 |
+| 快速模式已完成 **8 个常规轮次** | 前面没有提前触发时，第 9 轮就是最后一轮。 |
+
+若整轮无人放牌、也无人取牌且没有其他终局原因，程序直接结算以避免停滞。经典模式没有固定轮数上限。
 
 例如，三人局本轮依次是 B、C、A。C 先达到 20 分，A 仍完成本轮行动。随后最后一轮按 B、C、A 各行动一次，再同时结算。看到 `Final round` 时，人类用已有的手牌，放置后的即时分依然计入。
 
@@ -311,7 +397,7 @@ Ranger 第一次取 Rain Survey 得 3 分，之后若取 Rain Field 得 1 分。
 
 ## 项目现状与优化规划
 
-当前版本为 `1.1.0`，程序名为 **Canopy Transects**。这是一个能从菜单运行到结算的 C++17 控制台原型。V1.1 新增了 Windows 局域网联机，玩法、数据和验证记录见 [更新说明](update.md)。工程按《LO02 Codex Naturalis 项目构建方案》的模块职责组织，牌组、计分参数、目标和 Ranger 自动对手采用原创设计。课程要求中的官方牌组、Tybor 和原版规则逐项验收仍是差距。
+当前版本为 `1.1.4`，程序名为 **Canopy Transects**。这是一个能从菜单运行到结算的 C++17 控制台原型。V1.1 新增了 Windows 局域网联机，玩法、数据和验证记录见 [更新说明](update.md)。工程按《LO02 Codex Naturalis 项目构建方案》的模块职责组织，牌组、计分参数、目标和 Ranger 自动对手采用原创设计。Tybor 已适配 Atlas，官方牌表与课程规则逐项验收仍待核对。
 
 ### 已构建的内容
 
@@ -321,7 +407,7 @@ Ranger 第一次取 Rain Survey 得 3 分，之后若取 Rain Field 得 1 分。
 | 牌组 | 4 张营地、48 张 Field、24 张 Survey，共 76 张双面卡。独立的 C++ 牌表定义角、中心符号、资源门槛与计分效果。公共区维护两个牌堆和各两个明牌槽。 |
 | 放置 | 营地从 `(0,0)` 开始，x 向右、y 向下。新牌连接至少一个对角，所有接触的角都须开放。覆盖会移除旧角的可见符号，中心符号保留。坐标占用、无连接、封闭角和资源不足都会拒绝动作。 |
 | 回合 | 先放牌、即时计分，再选择牌堆或明牌槽补牌。取走明牌会按同类牌堆补位。非法操作可以重试。多人在操作前通过交接提示显示各自手牌和个人目标。 |
-| 终局与目标 | 任一方即时分达到 20、两个暗牌堆都抽空，或完成 8 个常规轮次时收尾，接着再打一轮。最后一轮人类玩家不补牌。10 个目标包含符号组合和定向位置图案，同一目标内的位置组合不能重复用牌。结算列出即时分和各目标得分。多人总分同分时比较目标分，两者都同分则共享胜利。 |
+| 终局与目标 | 任一方即时分达到本局门槛、两个暗牌堆都抽空，或快速模式完成 8 个常规轮次时收尾，接着再打一轮。最后一轮经典模式有牌则补，快速模式人类不补。10 个目标包含符号组合和定向位置图案，同一目标内的位置组合不能重复用牌。结算列出即时分和各目标得分。多人总分同分时比较目标分，两者都同分则共享胜利。 |
 | 自动对手 | Ranger 根据自己的栖息地采样次数从公共区取牌，优先采样次数少的栖息地，次数相同优先取 Survey。所有可见栖息地都已采样至少两次时，先尝试 Field 暗牌堆，再尝试 Survey 暗牌堆，最后仍可取明牌。Field 得 1 分，Survey 得 2 分，首次采样某类栖息地另得 1 分。单人仅按总分判断胜负，允许平局。 |
 
 核心代码在 `src/core/`。`cards` 管理牌表，`board` 管理坐标和符号，`market` 管理牌区与 Ranger 的取牌决策，`scoring` 计算目标，`game` 协调局内状态。`src/console/` 负责输入与展示，`tests/` 放置固定局面、完整对局和控制台测试。
@@ -485,3 +571,4 @@ OpenSpiel 的 `LegalActions`、`ValidateActionStruct` 和 `ApplyActionStruct` �
 | [CMake / CTest 教程](https://cmake.org/cmake/help/latest/guide/tutorial/Testing%20and%20CTest.html) | 查看 `add_test()` 和命令行测试流程。 |
 | [Catch2](https://github.com/catchorg/Catch2) | 可选测试框架，Boost Software License 1.0。需要测试自动注册时查阅仓库的 CMake integration 文档。 |
 | [nlohmann/json](https://github.com/nlohmann/json) | 可选 JSON 解析库，MIT。需要外置牌表时使用其解析功能，并在项目自身校验 ID、卡种和规则参数。 |
+

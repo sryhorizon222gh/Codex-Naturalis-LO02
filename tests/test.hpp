@@ -16,4 +16,6 @@ void scoringTests();
 void marketTests();
 void multiplayerTests();
 void soloTests();
+void revisionTests();
+void tyborTests();
 void consoleTests();

@@ -8,6 +8,6 @@
 namespace canopy::display {
 
 void showFace(std::ostream& output, const Card& card, Side side, std::bitset<4> covered = {});
-void showGoal(std::ostream& output, std::size_t id);
+void showGoal(std::ostream& output, std::size_t id, bool solo = false);
 
 }  // namespace canopy::display
