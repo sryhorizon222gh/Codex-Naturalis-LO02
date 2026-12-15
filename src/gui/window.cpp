@@ -1,5 +1,6 @@
 #include "core/game.hpp"
 #include "window.hpp"
+#include "gallery.hpp"
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
@@ -35,7 +36,7 @@ QPushButton* button(QVBoxLayout* layout, QString text, const char* id)
 
 Window::Window()
 {
-    setWindowTitle("Canopy Transects  ·  V1.2-alpha.1");
+    setWindowTitle("Canopy Transects  ·  V1.2-alpha.2");
     resize(1120,720);
     setMinimumSize(860,600);
     setStyleSheet(R"(
@@ -56,7 +57,16 @@ Window::Window()
         QPushButton#back:hover,QPushButton#exit:hover,QPushButton#home:hover {background:#ebdfc1;}
         QComboBox:disabled {color:#6b766e; background:#eee8d9;}
     )");
-    auto* layout=new QHBoxLayout(this);
+    auto* outer=new QVBoxLayout(this);
+    outer->setContentsMargins(0,0,0,0);
+    root=new QStackedWidget;
+    outer->addWidget(root);
+    auto* landing=new QWidget;
+    root->addWidget(landing);
+    gallery=new Gallery;
+    root->addWidget(gallery);
+    connect(gallery->back,&QPushButton::clicked,this,&Window::back);
+    auto* layout=new QHBoxLayout(landing);
     layout->setContentsMargins(0,0,0,0);
     layout->setSpacing(0);
     layout->addWidget(new Cover,55);
@@ -79,10 +89,14 @@ Window::Window()
     menu->addSpacing(21);
     connect(button(menu,"单人游戏     →","solo"),&QPushButton::clicked,this,[this]{openSetup(true);});
     connect(button(menu,"同机多人     ·     2–4 人","local"),&QPushButton::clicked,this,[this]{openSetup(false);});
+    connect(button(menu,"卡牌图鉴     ·     86 / 102","gallery"),&QPushButton::clicked,this,[this]{
+        root->setCurrentWidget(gallery);
+        gallery->back->setFocus();
+    });
     connect(button(menu,"玩法指南","guide"),&QPushButton::clicked,this,[this]{pages->setCurrentIndex(Guide);});
     connect(button(menu,"退出游戏","exit"),&QPushButton::clicked,this,&QWidget::close);
     menu->addSpacing(24);
-    label(menu,"V1.2-alpha.1     /     F11   Fullscreen","version");
+    label(menu,"V1.2-alpha.2     /     F11   Fullscreen","version");
     label(menu,"图形版开放至开局预览。完整对局和联机请使用控制台版。","hint");
     menu->addStretch();
 
@@ -143,6 +157,7 @@ Window::Window()
 
 void Window::back()
 {
+    if(root->currentWidget()==gallery) { root->setCurrentIndex(0); return; }
     if(isFullScreen() && pages->currentIndex()==Home) { showNormal(); return; }
     pages->setCurrentIndex(pages->currentIndex()==Preview ? Setup : Home);
 }
@@ -210,6 +225,15 @@ void Window::preview()
     pages->setCurrentIndex(Preview);
 }
 
+bool Window::checkCards(const QString& snapshots)
+{
+    pages->currentWidget()->findChild<QPushButton*>("gallery")->click();
+    QApplication::processEvents();
+    if(root->currentWidget()!=gallery || !gallery->check(snapshots)) return false;
+    gallery->back->click();
+    return root->currentIndex()==0;
+}
+
 bool Window::check(const QString& snapshots)
 {
     auto click=[this](const char* id) {
@@ -224,6 +248,9 @@ bool Window::check(const QString& snapshots)
         return true;
     };
     if(!inspect(Home,"home")) return false;
+    click("gallery");
+    if(root->currentWidget()!=gallery) return false;
+    gallery->back->click();
     click("solo");
     opponent->setCurrentIndex(2);
     if(deck->isVisible() || !inspect(Setup,"solo")) return false;

@@ -1,26 +1,35 @@
-# Canopy Transects V1.2-alpha.1
+# Canopy Transects V1.2-alpha.2
 
-## V1.2-alpha.1 图形界面
+## V1.2-alpha.2 图形界面
 
-双击 `build-alpha1\canopy_gui.exe`。请保留同目录的 Qt 和 MinGW DLL 以及 platforms 子目录。完整对局、联机和模拟仍由 `canopy_transects.exe` 与 `canopy_balance.exe` 提供。
+双击 `build-alpha2\canopy_gui.exe`。请保留同目录的 Qt 和 MinGW DLL 以及 platforms 子目录。完整对局、联机和模拟仍由 `canopy_transects.exe` 与 `canopy_balance.exe` 提供。
 
 - 单人可选 Ranger 或三档 Tybor，Tybor 固定使用 Atlas 经典局。同机多人可选 2～4 人、两套牌组与两种节奏。
 - 姓名留空使用默认名，同局重名会收到提示。开局预览调用 V1.1.4 规则核心生成营地和公共目标，重新发牌会换用新种子。预览不保留可续玩的对局。
 - Esc 返回，F11 切换全屏。默认 1120 × 720，最小 860 × 600（逻辑像素）。
-- 当前范围截至开局预览，尚无 GUI 棋盘、放牌、补牌、结算及联机大厅。下文的完整玩法针对控制台版本。
+- 目前支持卡牌图鉴与开局预览，尚无 GUI 棋盘、放牌、补牌、结算及联机大厅。下文的完整玩法针对控制台版本。
+
+### 卡牌图鉴
+
+从主菜单进入「卡牌图鉴」。左侧选择 Original 86 或 Atlas 102、多人或单人规则，以及营地、野外牌、调查牌或目标牌。点选牌名后可用左右方向键切换，F 翻面，Esc 返回。图鉴不影响开局配置，也不会读取玩家手牌。
+
+- 卡角按左上、右上、右下、左下排列。圆圈表示可覆盖的空角，叉号表示封闭角。卡面上方显示即时分与奖励，下方显示资源条件。图标与中文说明对应。卡名在图鉴背面保留，方便查阅。
+- 数量目标列出每组所需符号。位置目标按编号分别展示各个可行方向。切换规则时保留当前卡牌，便于比较 Summit 门槛和目标分值。
+- [卡面绘制](src/gui/cardart.cpp) 使用 Qt 矢量图形动态生成四种生境风景、角标与图案，同类牌共享美术模板。[图鉴页面](src/gui/gallery.cpp) 读取规则核心的牌表和目标。
+- gui_cards 遍历两套牌组、两种规则下的 648 个普通牌面与 52 个目标视图，检查列表数量、目标引用、翻面差异和切换行为。可执行 `canopy_gui.exe --cards build-alpha2` 导出代表性样张。该测试不逐像素验证所有图标的语义。
 
 ### 从源码构建 GUI
 
 本机使用 Qt 6.8.3 MinGW 64 位 qtbase、GCC 15.2、Ninja。Qt SDK 位于此副本的 build-sdk，未写入系统 PATH。其他机器请安装对应的 Qt 6 Widgets 开发包并通过 CMAKE_PREFIX_PATH 指定 Qt 前缀，使用匹配的编译器。本地 build-sdk 不随源码提交。仅构建控制台和模拟器时追加 `-DCANOPY_GUI=OFF`，无需 Qt。
 
 ~~~powershell
-cmake -S . -B build-alpha1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-alpha1 -j 6
-ctest --test-dir build-alpha1 --output-on-failure
-.\build-alpha1\canopy_gui.exe
+cmake -S . -B build-alpha2 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-alpha2 -j 6
+ctest --test-dir build-alpha2 --output-on-failure
+.\build-alpha2\canopy_gui.exe
 ~~~
 
-Windows 构建后自动复制核心运行库和 qwindows 平台插件。gui_navigation 测试使用隐藏窗口，覆盖页面切换、独立 Tybor 设置、中文姓名、重名、四人快速局门槛及重新发牌。可通过 `canopy_gui.exe --check build-alpha1` 将五个视图保存到已存在的 build-alpha1 目录。这里只验证了本机 Release 构建，尚未制作跨机器发行包。
+Windows 构建后自动复制核心运行库和 qwindows 平台插件。gui_navigation 测试使用隐藏窗口，覆盖页面切换、独立 Tybor 设置、中文姓名、重名、四人快速局门槛及重新发牌。可通过 `canopy_gui.exe --check build-alpha2` 将五个视图保存到已存在的 build-alpha2 目录。这里只验证了本机 Release 构建，尚未制作跨机器发行包。
 
 ### V1.1.4 核心与控制台说明
 
@@ -34,7 +43,7 @@ Windows 构建后自动复制核心运行库和 qwindows 平台插件。gui_navi
 
 ### 开始 V1.1.4
 
-打开本目录下的 `build-alpha1\canopy_transects.exe`。如果只有源码，先按下方[玩法指南](#玩法指南)编译。每条指令输入后按 Enter。
+打开本目录下的 `build-alpha2\canopy_transects.exe`。如果只有源码，先按下方[玩法指南](#玩法指南)编译。每条指令输入后按 Enter。
 
 | 人数菜单输入 | 效果 |
 |---|---|
@@ -85,15 +94,15 @@ Tybor 固定使用 Atlas 经典局，仅对本局生效。玩家先手，最终�
 在包含 `CMakeLists.txt` 的项目目录打开 PowerShell。需要 CMake 3.20 或更新版本、Ninja，以及支持 C++17 的编译器。以下命令适用于本项目验证过的 Windows + MinGW 环境，运行前请确认 `g++`、`cmake` 和 `ninja` 可从终端调用。
 
 ```powershell
-cmake -S . -B build-alpha1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-alpha1
-.\build-alpha1\canopy_transects.exe
+cmake -S . -B build-alpha2 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-alpha2
+.\build-alpha2\canopy_transects.exe
 ```
 
 如需运行规则和控制台用例，构建后执行下列命令。
 
 ```powershell
-ctest --test-dir build-alpha1 --output-on-failure
+ctest --test-dir build-alpha2 --output-on-failure
 ```
 
 ### 2. 第一回合照着玩
