@@ -47,27 +47,26 @@ std::vector<std::size_t> winners(const std::vector<ResultRow>& rows, bool solo)
     return selected;
 }
 
-Game::Game(std::vector<std::string> names, std::uint32_t seed)
-    : Game(makeCatalog(), std::move(names), std::nullopt, seed)
+Game::Game(std::vector<std::string> names, std::uint32_t seed, RuleConfig rules)
+    : Game(makeCatalog(), std::move(names), std::nullopt, seed, rules)
 {
 }
 
 Game::Game(Catalog catalog, std::vector<std::string> names, std::optional<DeckOrder> supply,
-           std::uint32_t seed, Limits limits)
+           std::uint32_t seed, RuleConfig rules)
     : catalog_(std::move(catalog)),
       market_(catalog_, supply ? std::move(*supply) : shuffledSupply(catalog_, seed)),
-      limits_(limits)
+      rules_(rules)
 {
-    if (names.empty() || names.size() > 4 || limits_.regularRounds < 1 ||
-        limits_.regularRounds > 60 || limits_.triggerScore < 1 ||
+    if (names.empty() || names.size() > 4 || (rules_.regularRounds && *rules_.regularRounds < 1) || rules_.triggerScore < 1 ||
         std::any_of(names.begin(), names.end(), [](const std::string& name) { return name.empty(); })) {
         throw std::invalid_argument("Choose 1 to 4 players, nonempty names and valid limits.");
     }
 
     auto camps = catalog_.ids(Kind::Base);
     if (camps.size() < names.size() ||
-        market_.deckSize(Kind::Field) < names.size() * 2 ||
-        market_.deckSize(Kind::Survey) < names.size()) {
+        market_.deckSize(Kind::Field) < names.size() * RuleConfig::openingFields ||
+        market_.deckSize(Kind::Survey) < names.size() * RuleConfig::openingSurveys) {
         throw std::invalid_argument("The supply cannot deal an opening hand to each player.");
     }
 
@@ -76,21 +75,24 @@ Game::Game(Catalog catalog, std::vector<std::string> names, std::optional<DeckOr
     std::vector<std::size_t> objectives(goals().size());
     std::iota(objectives.begin(), objectives.end(), std::size_t{0});
     std::shuffle(objectives.begin(), objectives.end(), random);
-    publicGoals_ = {objectives[0], objectives[1]};
+    std::copy_n(objectives.begin(), publicGoals_.size(), publicGoals_.begin());
+    auto nextGoal = objectives.begin() + publicGoals_.size();
     first_ = std::uniform_int_distribution<std::size_t>(0, names.size() - 1)(random);
 
     for (std::size_t i = 0; i < names.size(); ++i) {
-        Player player{
-            std::move(names[i]), camps[i], {objectives[2 + 2 * i], objectives[3 + 2 * i]},
-            std::nullopt, {}, {}, 0
-        };
-        player.hand = {*market_.draw(Source::FieldDeck), *market_.draw(Source::FieldDeck),
-                       *market_.draw(Source::SurveyDeck)};
+        Player player{std::move(names[i]), camps[i], {}, std::nullopt, {}, {}, 0};
+        std::copy_n(nextGoal, player.offeredGoals.size(), player.offeredGoals.begin());
+        nextGoal += player.offeredGoals.size();
+        for (int slot = 0; slot < RuleConfig::handSize; ++slot) {
+            const auto source = slot < RuleConfig::openingFields ? Source::FieldDeck : Source::SurveyDeck;
+            player.hand.push_back(*market_.draw(source));
+        }
         players_.push_back(std::move(player));
     }
     if (names.size() == 1) {
         rival_.emplace();
     }
+    events_.emplace_back(GameStarted{first_, rules_});
 }
 
 const Player& Game::activePlayer() const
@@ -118,16 +120,22 @@ ActionResult Game::setup(std::size_t actor, Side campSide, std::size_t goalChoic
     if (phase_ != Phase::Setup || actor != actor_) {
         return rejected("It is not this player's setup step.");
     }
-    if (goalChoice >= 2) {
+    if (campSide != Side::Front && campSide != Side::Back) {
+        return rejected("Unknown camp side.");
+    }
+    if (goalChoice >= RuleConfig::offeredGoalCount) {
         return rejected("Choose one of the two private goals.");
     }
     auto& player = players_[actor_];
     player.board.start(catalog_, player.camp, campSide);
     player.privateGoal = player.offeredGoals[goalChoice];
+    events_.emplace_back(CampPlaced{actor, player.camp, campSide});
+    events_.emplace_back(ResourceChanged{actor, {}, player.board.visible(catalog_)});
     ++actor_;
     if (actor_ == players_.size()) {
         actor_ = first_;
         phase_ = Phase::Place;
+        events_.emplace_back(TurnChanged{actor_, round_});
     }
     return {};
 }
@@ -143,6 +151,7 @@ ActionResult Game::place(std::size_t actor, CardId card, Side side, Coord where)
     if (inHand == player.hand.end()) {
         return rejected("That card is not in your hand.");
     }
+    const auto before = player.board.visible(catalog_);
     const auto placed = player.board.place(catalog_, card, side, where);
     if (!placed) {
         return rejected(placed.error);
@@ -150,6 +159,17 @@ ActionResult Game::place(std::size_t actor, CardId card, Side side, Coord where)
 
     player.hand.erase(inHand);
     player.immediate += placed.points;
+    roundProgress_ = true;
+    events_.emplace_back(CardPlaced{actor, card, side, where});
+    for (const auto& [coord, corner] : placed.covered) {
+        events_.emplace_back(CornerCovered{actor, coord, corner});
+    }
+    if (before != placed.after) {
+        events_.emplace_back(ResourceChanged{actor, before, placed.after});
+    }
+    if (placed.points) {
+        events_.emplace_back(PointsEarned{actor, placed.points});
+    }
     completePlacement();
     return {{}, card, placed.points, std::nullopt};
 }
@@ -165,6 +185,8 @@ ActionResult Game::draw(std::size_t actor, Source source)
     }
 
     players_[actor_].hand.push_back(*card);
+    roundProgress_ = true;
+    events_.emplace_back(CardDrawn{actor, source});
     endTurn();
     return {{}, card, 0, source};
 }
@@ -190,7 +212,8 @@ ActionResult Game::rest(std::size_t actor)
     if (actor != actor_ || !canRest()) {
         return rejected("Rest is available only when you cannot place a card.");
     }
-    if (stage_ != RoundStage::Final && market_.canDraw() && activePlayer().hand.size() < 3) {
+    events_.emplace_back(PlayerRested{actor});
+    if (drawAllowed() && market_.canDraw() && activePlayer().hand.size() < RuleConfig::handSize) {
         phase_ = Phase::Draw;
     } else {
         endTurn();
@@ -216,6 +239,9 @@ ActionResult Game::playRival()
         rival_->drafted.push_back(*result.card);
         rival_->diversityPoints += diversity;
         rival_->points += result.points;
+        roundProgress_ = true;
+        events_.emplace_back(CardDrawn{actor_, *result.source});
+        events_.emplace_back(PointsEarned{actor_, result.points});
     }
     endTurn();
     return result;
@@ -223,7 +249,7 @@ ActionResult Game::playRival()
 
 void Game::completePlacement()
 {
-    if (stage_ != RoundStage::Final && market_.canDraw()) {
+    if (drawAllowed() && market_.canDraw()) {
         phase_ = Phase::Draw;
     } else {
         endTurn();
@@ -239,12 +265,13 @@ void Game::endTurn()
 {
     if (stage_ == RoundStage::Regular) {
         const int points = actor_ < players_.size() ? players_[actor_].immediate : rival_->points;
-        if (points >= limits_.triggerScore) {
+        if (points >= rules_.triggerScore) {
             endReason_ = EndReason::ScoreTarget;
         } else if (market_.decksEmpty()) {
             endReason_ = EndReason::EmptyDecks;
         }
         if (endReason_) {
+            events_.emplace_back(EndTriggered{*endReason_});
             stage_ = RoundStage::Closing;
         }
     }
@@ -255,15 +282,27 @@ void Game::endTurn()
             finish();
             return;
         }
-        if (!endReason_ && round_ >= limits_.regularRounds) {
+        // Score > empty decks > stalled round > optional round cap.
+        // With no placement or draw the next round would be identical.
+        if (!endReason_ && !roundProgress_) {
+            endReason_ = EndReason::Stalemate;
+            events_.emplace_back(EndTriggered{*endReason_});
+            finish();
+            return;
+        }
+        roundProgress_ = false;
+        if (!endReason_ && rules_.regularRounds && round_ >= *rules_.regularRounds) {
             endReason_ = EndReason::RoundLimit;
+            events_.emplace_back(EndTriggered{*endReason_});
             stage_ = RoundStage::Closing;
         }
         ++round_;
         if (stage_ == RoundStage::Closing) {
             stage_ = RoundStage::Final;
+            events_.emplace_back(FinalRoundStarted{round_});
         }
     }
+    events_.emplace_back(TurnChanged{actor_, round_});
     phase_ = actor_ < players_.size() ? Phase::Place : Phase::Rival;
 }
 
@@ -286,6 +325,7 @@ void Game::finish()
     final.winners = winners(final.rows, rival_.has_value());
     result_ = std::move(final);
     phase_ = Phase::Finished;
+    events_.emplace_back(GameFinished{endReason_.value(), result_->winners});
 }
 
 }  // namespace canopy

@@ -57,7 +57,7 @@ void playWithPlayers(std::size_t number)
     auto catalog = makeCatalog();
     DeckOrder fixed{catalog.ids(Kind::Field), catalog.ids(Kind::Survey)};
     Game game(std::move(catalog), std::vector<std::string>(number, "Player"),
-              std::move(fixed), 42, {2, 999});
+              std::move(fixed), 42, {2, 999, false});
     finishSetup(game);
     const auto first = game.actor();
     std::vector<int> turnCounts(number);
@@ -146,7 +146,7 @@ void multiplayerTests()
     DeckOrder small{
         {field.begin(), field.begin() + 8}, {survey.begin(), survey.begin() + 4}
     };
-    Game game(std::move(catalog), {"A", "B"}, std::move(small), 16, {8, 999});
+    Game game(std::move(catalog), {"A", "B"}, std::move(small), 16, {8, 999, false});
     finishSetup(game);
     const auto first = game.actor();
     placeBack(game);

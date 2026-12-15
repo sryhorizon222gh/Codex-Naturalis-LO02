@@ -118,6 +118,8 @@ Json publicState(const Game& game, int revision)
         market.push_back(std::move(slot));
     }
     Json state{{"type", "state"}, {"revision", revision}, {"round", game.round()},
+               {"mode", game.rules().regularRounds ? "quick" : "classic"},
+               {"drawOnFinalRound", game.rules().drawOnFinalRound},
                {"actor", game.phase() == Phase::Finished ? Json(nullptr) : Json(game.actor())},
                {"phase", phases.at(static_cast<std::size_t>(game.phase()))},
                {"stage", stages.at(static_cast<std::size_t>(game.stage()))},
@@ -133,8 +135,8 @@ Json publicState(const Game& game, int revision)
             rows.push_back({{"name", row.name}, {"immediate", row.immediate},
                             {"goals", std::move(goals)}, {"total", row.total()}});
         }
-        constexpr std::array<const char*, 3> reasons{
-            "round limit reached", "score target reached", "both decks emptied"
+        constexpr std::array<const char*, 4> reasons{
+            "round limit reached", "score target reached", "both decks emptied", "no legal moves for a full round"
         };
         state["result"] = {{"rows", std::move(rows)}, {"winners", result->winners},
                            {"endReason", reasons.at(static_cast<std::size_t>(*game.endReason()))}};
@@ -163,7 +165,7 @@ Json privateState(const Game& game, std::size_t seat)
 
 class Room {
 public:
-    explicit Room(int target) : target_(static_cast<std::size_t>(target)) {}
+    Room(int target, RuleConfig rules) : target_(static_cast<std::size_t>(target)), rules_(rules) {}
 
     void serve(const Socket& listener);
 
@@ -179,6 +181,7 @@ private:
     void action(Peer& peer, std::size_t seat, const std::string& type, const Json& request);
 
     std::size_t target_;
+    RuleConfig rules_;
     std::list<Peer> peers_;
     std::vector<Peer*> seats_;
     std::optional<Game> game_;
@@ -193,7 +196,7 @@ void Room::sendLobby()
     }
     for (std::size_t seat = 0; seat < seats_.size(); ++seat) {
         seats_[seat]->send({{"type", "lobby"}, {"seat", seat}, {"host", seat == 0},
-                           {"target", target_}, {"players", names}});
+                           {"mode", rules_.regularRounds ? "quick" : "classic"}, {"target", target_}, {"players", names}});
     }
 }
 
@@ -364,7 +367,7 @@ void Room::start(Peer& peer)
     for (const auto* player : seats_) {
         names.push_back(player->name);
     }
-    game_.emplace(std::move(names), std::random_device{}());
+    game_.emplace(std::move(names), std::random_device{}(), rules_);
     sendState();
 }
 
@@ -396,10 +399,13 @@ void Room::action(Peer& peer, std::size_t seat, const std::string& type, const J
                 return;
             }
             Json positions = Json::array();
-            for (const auto coord : player.board.legalPositions(game_->catalog(), *card, *side)) {
+            Json previews = Json::array();
+            for (const auto& [coord, p] : player.board.previews(game_->catalog(), *card, *side)) {
                 positions.push_back({coord.x, coord.y});
+                previews.push_back({{"points", p.points}, {"covers", p.covered.size()}, {"after", p.after}});
             }
-            peer.send({{"type", "legal"}, {"positions", std::move(positions)}});
+            peer.send({{"type", "legal"}, {"positions", std::move(positions)},
+                       {"previews", std::move(previews)}});
             return;
         }
     } else if (type == "draw") {
@@ -421,13 +427,13 @@ void Room::action(Peer& peer, std::size_t seat, const std::string& type, const J
 
 }  // namespace
 
-int runLanServer(int playerCount, int port)
+int runLanServer(int playerCount, int port, RuleConfig rules)
 {
     const lan::Winsock network;
     const auto listener = lan::listenTcp(port);
     std::cout << "Listening on 0.0.0.0:" << lan::listeningPort(listener) << " for "
               << playerCount << " players.\n" << std::flush;
-    Room(playerCount).serve(listener);
+    Room(playerCount, rules).serve(listener);
     return 0;
 }
 

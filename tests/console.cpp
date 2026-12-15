@@ -18,10 +18,11 @@ std::string run(std::string commands, unsigned seed)
     return output.str();
 }
 
-std::string fullGame(const std::vector<std::string>& names, unsigned seed)
+std::string fullGame(const std::vector<std::string>& names, unsigned seed, bool quick = false)
 {
-    Game game(names, seed);
+    Game game(names, seed, quick ? RuleConfig::quick() : RuleConfig::classic());
     std::ostringstream script;
+    if (quick) script << "quick\n";
     script << names.size() << '\n';
     for (const auto& name : names) {
         script << name << '\n';
@@ -66,6 +67,7 @@ std::string fullGame(const std::vector<std::string>& names, unsigned seed)
         CHECK(output.find(row.name + " | total " + std::to_string(row.total())) != std::string::npos);
     }
     CHECK(output.find("That coordinate is occupied.") != std::string::npos);
+    CHECK(output.find("pts, covers") != std::string::npos);
     CHECK(output.find("Legal coordinates") != std::string::npos);
     CHECK(output.find("Winner") != std::string::npos || output.find("Tie") != std::string::npos);
     CHECK(output.find("Players [1-4] or q", output.find("Final scores")) != std::string::npos);
@@ -76,6 +78,8 @@ std::string fullGame(const std::vector<std::string>& names, unsigned seed)
 
 void consoleTests()
 {
+    const auto modes = run("quick\nclassic\nq\n", 25);
+    CHECK(modes.find("Quick (8 rounds + final)") < modes.rfind("Classic (no round cap)"));
     const auto bounded = run("0\n2 extra\n1\n   \nAda\na 8\nb 1\nl 0 b\np 1 b 9999999999999 0\n", 12);
     CHECK(bounded.find("Enter a player count from 1 to 4") != std::string::npos);
     CHECK(bounded.find("Enter a name") != std::string::npos);
@@ -92,6 +96,9 @@ void consoleTests()
     const auto solo = fullGame({"Ada"}, 12);
     CHECK(solo.find("Ranger took") != std::string::npos);
     CHECK(solo.find("Final round") != std::string::npos);
+    const auto fast = fullGame({"Ada", "Lin"}, 34, true);
+    CHECK(fast.find("round limit reached") != std::string::npos);
+    CHECK(fast.find("do not draw") != std::string::npos);
     const auto paired = fullGame({"Ada", "Lin"}, 34);
     CHECK(paired.find("Pass the keyboard to Lin") != std::string::npos);
     CHECK(paired.find("Ranger took") == std::string::npos);

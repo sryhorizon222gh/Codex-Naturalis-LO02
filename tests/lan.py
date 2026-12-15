@@ -15,9 +15,9 @@ ADDRESS = os.environ.get("CANOPY_TEST_ADDRESS", "127.0.0.1")
 
 
 @contextlib.contextmanager
-def server(players):
+def server(players, quick=False):
     with subprocess.Popen(
-        [EXE, "--server", str(players), "0"], stdout=subprocess.PIPE,
+        [EXE, "--server", str(players), "0"] + (["--quick"] if quick else []), stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True,
     ) as process:
         try:
@@ -76,8 +76,8 @@ def snapshots(peers):
     return states
 
 
-def play_game(count):
-    with server(count) as (port, process), contextlib.ExitStack() as stack:
+def play_game(count, quick=False):
+    with server(count, quick) as (port, process), contextlib.ExitStack() as stack:
         peers = setup_match(port, count, stack)
         peers[1].send("start")
         assert peers[1].read("error")["code"] == "unauthorized"
@@ -96,14 +96,20 @@ def play_game(count):
         last_revision = states[0]["revision"]
         blind_draw = False
         saw_final_round = False
-        for _ in range(120):
+        final_draws = 0
+        for _ in range(180):
             public = states[0]
+            assert public["mode"] == ("quick" if quick else "classic")
+            assert public["drawOnFinalRound"] == (not quick)
             phase = public["phase"]
             if phase == "finished":
                 assert public["actor"] is None
                 assert len(public["result"]["rows"]) == count
                 assert public["result"]["winners"]
                 assert blind_draw and saw_final_round
+                assert final_draws == (0 if quick else count)
+                assert public["result"]["endReason"] == ("round limit reached" if quick else "both decks emptied")
+                assert (public["round"] == 9 if quick else public["round"] > 9)
                 assert process.wait(timeout=4) == 0
                 return
 
@@ -121,9 +127,13 @@ def play_game(count):
                     saw_final_round = True
                 for card in view["hand"]:
                     peer.send("legal", revision=revision, cardId=card, side="back")
-                    positions = peer.read("legal")["positions"]
+                    legal = peer.read("legal")
+                    positions = legal["positions"]
+                    assert len(positions) == len(legal["previews"])
                     if positions:
                         x, y = positions[0]
+                        preview = legal["previews"][0]
+                        assert preview["points"] == 0 and preview["covers"] >= 1
                         if not blind_draw:
                             other = (actor + 1) % count
                             wrong_card = states[other]["you"]["hand"][0]
@@ -136,7 +146,9 @@ def play_game(count):
                 else:
                     peer.send("rest", revision=revision)
             else:
-                assert phase == "draw" and public["stage"] != "final"
+                assert phase == "draw"
+                if public["stage"] == "final":
+                    final_draws += 1
                 deck = next((slot for slot in public["market"]
                              if slot.get("count", 0) > 0), None)
                 if deck:
@@ -151,6 +163,8 @@ def play_game(count):
                 peer.send("draw", revision=revision, source=source)
 
             updated = snapshots(peers)
+            if phase == "place" and positions:
+                assert updated[actor]["you"]["visible"] == preview["after"]
             assert updated[0]["revision"] == last_revision + 1
             last_revision += 1
             if phase == "draw" and not blind_draw:
@@ -165,7 +179,7 @@ def play_game(count):
 
 
 def stream_and_disconnect():
-    with server(2) as (port, process), contextlib.ExitStack() as stack:
+    with server(2, quick=True) as (port, process), contextlib.ExitStack() as stack:
         slow = Wire(port, stack)
         slow.socket.sendall(b'{"type":"jo')
         host = Wire(port, stack)
@@ -193,8 +207,8 @@ def stream_and_disconnect():
         assert process.wait(timeout=4) == 0
 
 
-def console_client():
-    with server(2) as (port, process), contextlib.ExitStack() as stack:
+def console_client(quick):
+    with server(2, quick=quick) as (port, process), contextlib.ExitStack() as stack:
         client = stack.enter_context(subprocess.Popen(
             [EXE, "--join", ADDRESS, str(port)], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -224,7 +238,7 @@ def console_client():
         guest.send("setup", revision=state["revision"], side="back", goal=1)
         state = guest.read("state")
         placed = [0, 0]
-        for _ in range(40):
+        for _ in range(160):
             phase, actor = state["phase"], state["actor"]
             if phase == "finished":
                 break
@@ -241,17 +255,23 @@ def console_client():
                                cardId=state["you"]["hand"][0], x=diagonal, y=diagonal)
             else:
                 assert phase == "draw"
+                slots = state["market"]
+                choice = next((i for i, slot in enumerate(slots) if slot.get("count", 0)), None)
+                if choice is None:
+                    choice = next(i for i, slot in enumerate(slots) if slot.get("cardId") is not None)
                 if actor == 0:
-                    client.stdin.write("3\n")
+                    client.stdin.write(f"{choice + 1}\n")
                 else:
-                    guest.send("draw", revision=state["revision"], source="FieldDeck")
+                    guest.send("draw", revision=state["revision"], source=slots[choice]["source"])
             client.stdin.flush()
             state = guest.read("state")
         assert state["phase"] == "finished"
         assert client.wait(timeout=4) == 0, "".join(output)
         reader.join(timeout=4)
         transcript = "".join(output)
-        assert "Legal coordinates" in transcript and "Final scores" in transcript, transcript
+        assert "Legal coordinates" in transcript and "pts, covers" in transcript and "Final scores" in transcript, transcript
+        assert ("Mode: quick" if quick else "Mode: classic") in transcript
+        assert ("do not draw" if quick else "Draw if available") in transcript
         for row in state["result"]["rows"]:
             assert f'{row["name"]} | total {row["total"]}' in transcript, transcript
         assert process.wait(timeout=4) == 0
@@ -260,8 +280,10 @@ def console_client():
 if __name__ == "__main__":
     for players in (2, 3, 4):
         play_game(players)
+        play_game(players, quick=True)
         print(f"{players}-player LAN game passed")
     stream_and_disconnect()
     print("TCP framing and disconnect handling passed")
-    console_client()
+    console_client(False)
+    console_client(True)
     print("Packaged console client played through final scores")

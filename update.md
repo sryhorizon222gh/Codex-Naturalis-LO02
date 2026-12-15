@@ -1,19 +1,41 @@
-# V1.1 局域网联机更新
+# Canopy Transects V1.1.1
 
-V1.1 在 Windows 控制台增加了 **2～4 人局域网对局**。同一局的客户端连接房主电脑的 IPv4 地址和 TCP 端口，首个加入者负责开始游戏。服务器统一洗牌、发牌、校验动作、推进回合和结算。直接运行程序可继续玩同机多人或单人对战 Ranger。
+本目录从 V1.1 的源码、测试、依赖和文档独立复制，单独构建。未更换原创牌组、目标或 Ranger。玩法详见 [Readme](Readme.md)。
+
+## 模式与启动
+
+| 入口 | 经典模式（默认） | 快速模式 |
+|---|---|---|
+| 本地人数菜单 | 输入 classic 或直接输入人数 | 输入 quick，回车后输入人数 |
+| 命令行 | canopy_transects.exe | canopy_transects.exe --quick |
+| 局域网服务端 | --server 2 5555 | --server 2 5555 --quick |
+| 常规轮次 | 无固定上限 | 最多八轮，随后最后一轮 |
+| 最后一轮 | 有牌则补 | 人类不补牌，Ranger 仍按原策略行动 |
+
+联机模式由服务端指定，大厅显示模式。客户端沿用 --join 参数，推荐全部使用同一版本。两种模式都可在任一方达到 20 分或两个暗牌堆均耗尽时提前收尾。补牌结束或无牌可补时检查，完成本轮后从先手开始再各行动一次。首次触发后不重复触发。同一行动同时满足多个条件时，分数优先于牌堆耗尽，牌堆耗尽优先于轮数上限。没有其他终局原因且全轮无放牌、无取牌时直接结算，优先于轮数上限。
+
+## 落牌、计分和事件
+
+- [RuleConfig](src/core/rules.hpp) 集中定义模式、目标分、轮数、最后一轮补牌策略及起手和目标数量。起手两张 Field、一张 Survey，公共目标两张，秘密目标二选一。数量是编译期规格。
+- 在放牌阶段输入 `l 1 f` 或 `l 1 b` 查询第一张牌正面或背面。每个坐标显示即时分和覆盖角数。查询不提交操作，不改变回合或产生事件。
+- [Board](src/core/board.cpp) 用放置前可见资源检查门槛，扣掉被覆盖的角并加入新牌中心和四角，得到放置后的可见符号。Evidence 按此结果计分。合法位置回包中的 previews 与 positions 顺序一致，包含 points、covers、after，仅回复当前行动者。
+- 同一位置目标内选取互不重叠的最大组合，不同目标独立计分。多人先比较总分，再比较目标得分，仍相同则共享胜利。Ranger 沿用原单人平局规则。
+- [Game::events()](src/core/game.hpp) 提供按提交顺序追加的只读事件序列。消费者保存下一个下标，动作完成后按下标读取新增事件，不跨动作持有元素引用。事件保留到本局销毁，不写磁盘。
+- GameStarted、CampPlaced、CardPlaced、CornerCovered、ResourceChanged、PointsEarned、CardDrawn、PlayerRested、TurnChanged、EndTriggered、FinalRoundStarted、GameFinished 分别记录开局、营地、落牌、覆盖、资源变化、得分、补牌、休整、行动者变化、终局触发、最后一轮与结算。非法动作不追加事件。
+- CardDrawn 只含座位和来源，不含暗抽牌号。手牌和秘密目标仍通过各座位的私有状态获取。联机继续使用服务端快照，未广播事件流。事件接口尚未接入动画、成就或回放文件。
 
 ## 开一局
 
-在 V1.1 目录的 PowerShell 中启动服务器。这里开两人局，默认 TCP 端口是 `5555`。
+在 V1.1.1 目录的 PowerShell 中启动服务器。这里开两人局，默认 TCP 端口是 `5555`。
 
 ```powershell
-.\build-v1.1\canopy_transects.exe --server 2
+.\build-v1.1.1\canopy_transects.exe --server 2
 ```
 
 房主在另一个 PowerShell 窗口先加入，输入昵称。
 
 ```powershell
-.\build-v1.1\canopy_transects.exe --join 127.0.0.1
+.\build-v1.1.1\canopy_transects.exe --join 127.0.0.1
 ```
 
 其他玩家把同一个 `canopy_transects.exe` 复制到各自的 Windows 电脑。比如放在当前目录，房主的局域网地址为 `192.168.1.23`，就运行下面的命令并输入昵称。用房主电脑的 `ipconfig` 查看实际 Wi-Fi 或以太网 IPv4 地址。连接时需要允许其他设备访问房主的私有网络 TCP 端口。
@@ -42,18 +64,41 @@ V1.1 在 Windows 控制台增加了 **2～4 人局域网对局**。同一局的�
 
 ## 连接与掉线
 
-房主服务器一次承载一局，结算后退出。开局前退出会释放座位，房主退出时由下一位已加入的玩家接任。开局后检测到玩家掉线，服务器会向其余玩家发送通知并结束本局。网络突然中断时，TCP 检测需要时间。若客户端正在等待键盘输入，会在继续提交命令时处理连接结束。V1.1 采用 TCP 明文，适用于可信局域网。
+房主服务器一次承载一局，结算后退出。开局前退出会释放座位，房主退出时由下一位已加入的玩家接任。开局后检测到玩家掉线，服务器会向其余玩家发送通知并结束本局。网络突然中断时，TCP 检测需要时间。若客户端正在等待键盘输入，会在继续提交命令时处理连接结束。V1.1.1 采用 TCP 明文，适用于可信局域网。
 
 ## 构建和验证
 
-从 V1.1 目录构建到 `build-v1.1`，该目录的 CMake 缓存对应新版路径。
+从 V1.1.1 目录构建到 `build-v1.1.1`，该目录的 CMake 缓存对应新版路径。
 
 ```powershell
-cmake -S . -B build-v1.1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-v1.1
-ctest --test-dir build-v1.1 --output-on-failure
+cmake -S . -B build-v1.1.1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-v1.1.1
+ctest --test-dir build-v1.1.1 --output-on-failure
 ```
 
-- Windows + MinGW Release 构建成功，**CTest 7/7 通过**。其中包括原有 6 组规则与控制台测试，以及新增的联机测试。CMake 找到 Python 3 时会注册联机测试。
-- 通过本机回环地址和本机局域网网卡地址分别完成 2、3、4 人对局。覆盖了越权和过期动作、非法放置、暗牌可见性、TCP 分段与合并收包、掉线结束，以及实际控制台客户端输入直到终局。两个地址均使用同一台电脑，双实体电脑互通和现场防火墙仍待实测。
-- 建副本时比对了原目录的 58 个文件，交付前复核了原目录指纹。
+## V1.1.1 验证记录
+
+Windows、MinGW GCC 15.2、Ninja、Release 构建。CTest 8/8 通过，组名为 board、scoring、market、multiplayer、solo、console、revision 和 lan。Windows 配置时需找到 Python 3 才会注册 lan 组。
+
+- [revision](tests/revision.cpp) 覆盖封闭营地导致全员停滞、先手及末位触发、分数和牌堆及上限同时触发、事件顺序、非法操作无事件、资源预览与实际落牌一致。1～4 人 × 两种模式 × 十个种子，共 80 组条件，每组分别读取和不读取事件各运行一局，比较操作轨迹与结算分数。共 160 局，用于回归验证，不代表平衡性测试。
+- [lan](tests/lan.py) 在本机 TCP 回环完成两种模式各 2、3、4 人对局，验证私有信息、合法落点预览、过期请求、越权、分包与断线。两种模式均使用实际控制台客户端跑到结算。未测试两台实体电脑。
+
+### 设计稿 T01～T24 验收映射
+
+| 编号 | 场景 | 覆盖证据或范围 |
+|---|---|---|
+| T01 | 起始卡正反面 | board、console |
+| T02～T04 | 空悬、封闭角、多角覆盖 | board |
+| T05～T07 | 门槛不足、覆盖门槛资源、背面永久资源 | board、revision |
+| T08～T09 | 提前补牌和明牌补位 | multiplayer、market |
+| T10～T11 | 单堆与双堆耗尽 | market、multiplayer、lan |
+| T12～T13 | 先手及末位触发、轮次边界 | multiplayer、revision |
+| T14 | 基础分和牌面奖励 | board、revision |
+| T15 | 重叠组合、跨目标复用 | scoring、revision |
+| T16～T17 | 多人目标分决胜及共享胜利 | multiplayer |
+| T18 | Tybor 同分 | 未实现，留待 Tybor 版本。solo 仅验证 Ranger |
+| T19 | 无合法行动及僵局 | revision |
+| T20～T21 | 非本人操作和联机隐私 | multiplayer、lan |
+| T22 | 关闭表现层不影响结果 | 部分覆盖。revision 验证事件读取不影响游戏，动画和成就开关尚未实现 |
+| T23 | 相同配置与种子的可复现性 | revision，同构建环境内验证 |
+| T24 | 结算后拒绝操作 | multiplayer、revision |

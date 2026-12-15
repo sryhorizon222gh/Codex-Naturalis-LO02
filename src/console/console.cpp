@@ -153,7 +153,8 @@ void showTurn(std::ostream& output, const Game& game)
     const auto& player = game.activePlayer();
     output << "\nRound " << game.round() << " | " << player.name << "\n";
     if (game.stage() == RoundStage::Final) {
-        output << "Final round. Human players do not draw this round.\n";
+        output << (game.drawAllowed() ? "Final round. Draw if available.\n"
+                                      : "Final round. Human players do not draw this round.\n");
     } else if (game.stage() == RoundStage::Closing) {
         output << "Finish this round, then play one final round.\n";
     }
@@ -182,7 +183,7 @@ void showTurn(std::ostream& output, const Game& game)
     }
     output << '\n';
     showHand(output, game, "Hand");
-    if (game.stage() != RoundStage::Final) {
+    if (game.drawAllowed()) {
         showMarket(output, game);
     }
 }
@@ -221,13 +222,14 @@ bool placementTurn(std::istream& input, std::ostream& output, Game& game)
         const auto card = hand[static_cast<std::size_t>(handNumber) - 1];
         const auto side = *sideFrom(face);
         if (verb == "l") {
-            const auto positions = game.activePlayer().board.legalPositions(game.catalog(), card, side);
+            const auto positions = game.activePlayer().board.previews(game.catalog(), card, side);
             output << "Legal coordinates";
             if (positions.empty()) {
                 output << " | none";
             }
-            for (const auto point : positions) {
-                output << " | (" << point.x << ',' << point.y << ')';
+            for (const auto& [point, preview] : positions) {
+                output << " | (" << point.x << ',' << point.y << ") +"
+                       << preview.points << " pts, covers " << preview.covered.size();
             }
             output << '\n';
             continue;
@@ -264,6 +266,7 @@ void showResult(std::ostream& output, const Game& game)
 {
     output << "\nFinal scores";
     switch (*game.endReason()) {
+        case EndReason::Stalemate: output << " | no legal moves for a full round"; break;
         case EndReason::RoundLimit: output << " | round limit reached"; break;
         case EndReason::ScoreTarget: output << " | score target reached"; break;
         case EndReason::EmptyDecks: output << " | both decks emptied"; break;
@@ -356,10 +359,18 @@ std::optional<std::vector<std::string>> readNames(std::istream& input, std::ostr
 
 }  // namespace
 
-int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed)
+int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, RuleConfig rules)
 {
-    output << "Canopy Transects\n1 solo vs Ranger | 2-4 local players\n";
-    while (const auto line = read(input, output, "Players [1-4] or q > ")) {
+    output << "Canopy Transects V1.1.1\n1 solo vs Ranger | 2-4 local players\n";
+    for (;;) {
+        output << (rules.regularRounds ? "Quick (8 rounds + final)" : "Classic (no round cap)")
+               << " | Type classic or quick to switch.\n";
+        const auto line = read(input, output, "Players [1-4] or q > ");
+        if (!line) break;
+        if (*line == "quick" || *line == "classic") {
+            rules = *line == "quick" ? RuleConfig::quick() : RuleConfig::classic();
+            continue;
+        }
         const auto playerCount = numberFrom(*line, 1, 4);
         if (!playerCount) {
             output << "Enter a player count from 1 to 4.\n";
@@ -369,7 +380,7 @@ int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed)
         if (!names) {
             break;
         }
-        Game game(*names, seed++);
+        Game game(*names, seed++, rules);
         if (!play(input, output, game)) {
             break;
         }

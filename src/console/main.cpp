@@ -30,9 +30,9 @@ std::optional<int> number(std::string_view text, int min, int max)
 
 void usage(std::ostream& output)
 {
-    output << "Usage:\n  canopy_transects                        Local play\n";
+    output << "Usage:\n  canopy_transects [--quick]                 Local play (default: classic)\n";
 #ifdef _WIN32
-    output << "  canopy_transects --server PLAYERS [PORT]  Host a LAN game (2-4 players)\n"
+    output << "  canopy_transects --server PLAYERS [PORT] [--quick]  Host a LAN game (2-4 players)\n"
            << "  canopy_transects --join IPV4 [PORT]      Join a LAN game\n"
            << "  Default TCP port: " << canopy::lan::defaultPort << '\n';
 #endif
@@ -43,10 +43,13 @@ void usage(std::ostream& output)
 int main(int argc, char** argv)
 {
     try {
+        const bool quick = argc > 1 && std::string(argv[argc - 1]) == "--quick";
+        const auto rules = quick ? canopy::RuleConfig::quick() : canopy::RuleConfig::classic();
+        if (quick) --argc;
         if (argc == 1) {
-            return canopy::runConsole(std::cin, std::cout, std::random_device{}());
+            return canopy::runConsole(std::cin, std::cout, std::random_device{}(), rules);
         }
-        if (argc == 2 && std::string(argv[1]) == "--help") {
+        if (!quick && argc == 2 && std::string(argv[1]) == "--help") {
             usage(std::cout);
             return 0;
         }
@@ -57,10 +60,10 @@ int main(int argc, char** argv)
                                         : std::optional{canopy::lan::defaultPort};
             if (port && mode == "--server") {
                 if (const auto players = number(argv[2], 2, 4)) {
-                    return canopy::runLanServer(*players, *port);
+                    return canopy::runLanServer(*players, *port, rules);
                 }
             }
-            if (port && mode == "--join") {
+            if (!quick && port && mode == "--join") {
                 return canopy::runLanClient(argv[2], *port);
             }
         }

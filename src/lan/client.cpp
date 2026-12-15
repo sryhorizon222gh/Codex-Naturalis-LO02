@@ -73,6 +73,7 @@ std::optional<std::string> readNickname()
 
 void showLobby(const Json& view)
 {
+    std::cout << "Mode: " << view.value("mode", "quick") << "\n";
     std::cout << "Room " << view.at("players").size() << '/' << view.at("target") << '\n';
     for (const auto& player : view.at("players")) {
         std::cout << "  " << player.get<std::string>() << '\n';
@@ -106,7 +107,9 @@ void showState(const Json& view, const Catalog& catalog)
     std::cout << "\nRound " << view.at("round") << " | " << view.at("phase").get<std::string>()
               << " | " << players.at(actor).at("name").get<std::string>() << " to act\n";
     if (view.at("stage") == "final") {
-        std::cout << "Final round. Players do not draw this round.\n";
+        std::cout << (view.value("drawOnFinalRound", false)
+                          ? "Final round. Draw if available.\n"
+                          : "Final round. Players do not draw this round.\n");
     } else if (view.at("stage") == "closing") {
         std::cout << "Finish this round, then play one final round.\n";
     }
@@ -162,7 +165,7 @@ void showState(const Json& view, const Catalog& catalog)
         display::showFace(std::cout, card, Side::Back);
         std::cout << '\n';
     }
-    if (view.at("stage") != "final") {
+    if (view.at("stage") != "final" || view.value("drawOnFinalRound", false)) {
         std::cout << "Market\n";
         const auto& market = view.at("market");
         for (std::size_t i = 0; i < market.size(); ++i) {
@@ -351,8 +354,13 @@ int runLanClient(const std::string& host, int port)
             if (positions.empty()) {
                 std::cout << " | none";
             }
-            for (const auto& position : positions) {
+            for (std::size_t i = 0; i < positions.size(); ++i) {
+                const auto& position = positions.at(i);
                 std::cout << " | (" << position.at(0) << ',' << position.at(1) << ')';
+                if (message.contains("previews")) {
+                    const auto& preview = message.at("previews").at(i);
+                    std::cout << " +" << preview.at("points") << " pts, covers " << preview.at("covers");
+                }
             }
             std::cout << '\n';
         } else {
