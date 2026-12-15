@@ -99,6 +99,7 @@ def play_game(count, quick=False, atlas=False):
         final_draws = 0
         for _ in range(180):
             public = states[0]
+            assert public["scoreTarget"] == (12 if quick and atlas else 20)
             assert public["atlas"] == atlas
             assert public["mode"] == ("quick" if quick else "classic")
             assert public["drawOnFinalRound"] == (not quick)

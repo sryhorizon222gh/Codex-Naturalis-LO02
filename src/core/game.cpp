@@ -48,7 +48,7 @@ std::vector<std::size_t> winners(const std::vector<ResultRow>& rows, bool solo)
 }
 
 Game::Game(std::vector<std::string> names, std::uint32_t seed, RuleConfig rules)
-    : Game(makeCatalog(rules.atlas), std::move(names), std::nullopt, seed, rules)
+    : Game(makeCatalog(rules.atlas, names.size() == 1), names, std::nullopt, seed, rules)
 {
 }
 
@@ -80,7 +80,7 @@ Game::Game(Catalog catalog, std::vector<std::string> names, std::optional<DeckOr
 
     std::mt19937 random(seed ^ 0x9e3779b9U);
     std::shuffle(camps.begin(), camps.end(), random);
-    std::vector<std::size_t> objectives(goals(rules_.atlas).size());
+    std::vector<std::size_t> objectives(objectivesTable().size());
     std::iota(objectives.begin(), objectives.end(), std::size_t{0});
     std::shuffle(objectives.begin(), objectives.end(), random);
     std::copy_n(objectives.begin(), publicGoals_.size(), publicGoals_.begin());
@@ -286,7 +286,7 @@ void Game::endTurn()
 {
     if (stage_ == RoundStage::Regular) {
         const int points = actor_ < players_.size() ? players_[actor_].immediate : rival_->points;
-        if (points >= rules_.triggerScore) {
+        if (points >= rules_.scoreTarget(rival_.has_value())) {
             endReason_ = EndReason::ScoreTarget;
         } else if (market_.decksEmpty()) {
             endReason_ = EndReason::EmptyDecks;
@@ -333,9 +333,9 @@ void Game::finish()
     for (const auto& player : players_) {
         ResultRow row{player.name, player.immediate, {}};
         for (const auto goal : publicGoals_) {
-            row.goals.push_back(scoreGoal(catalog_, player.board, goals(rules_.atlas).at(goal)));
+            row.goals.push_back(scoreGoal(catalog_, player.board, objectivesTable().at(goal)));
         }
-        row.goals.push_back(scoreGoal(catalog_, player.board, goals(rules_.atlas).at(*player.privateGoal)));
+        row.goals.push_back(scoreGoal(catalog_, player.board, objectivesTable().at(*player.privateGoal)));
         final.rows.push_back(std::move(row));
     }
     if (isTybor()) {

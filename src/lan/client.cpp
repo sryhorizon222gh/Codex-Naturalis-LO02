@@ -74,7 +74,7 @@ std::optional<std::string> readNickname()
 void showLobby(const Json& view)
 {
     std::cout << "Deck: " << (view.value("atlas", false) ? "Atlas 102" : "Original 86") << "\n";
-    std::cout << "Mode: " << view.value("mode", "quick") << "\n";
+    std::cout << "Mode: " << view.value("mode", "quick") << " | Target " << view.value("scoreTarget", 20) << "\n";
     std::cout << "Room " << view.at("players").size() << '/' << view.at("target") << '\n';
     for (const auto& player : view.at("players")) {
         std::cout << "  " << player.get<std::string>() << '\n';

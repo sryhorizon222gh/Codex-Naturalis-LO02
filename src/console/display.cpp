@@ -36,9 +36,9 @@ void showFace(std::ostream& output, const Card& card, Side side, std::bitset<4> 
     }
 }
 
-void showGoal(std::ostream& output, std::size_t id)
+void showGoal(std::ostream& output, std::size_t id, bool solo)
 {
-    const auto& goal = goals(true).at(id);
+    const auto& goal = goals(true, solo).at(id);
     output << goal.name << " | " << goal.points << " pts/group | " << goal.description << '\n';
 }
 

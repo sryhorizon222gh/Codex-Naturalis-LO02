@@ -60,6 +60,6 @@ private:
 };
 
 Symbol nextHabitat(Symbol habitat);
-Catalog makeCatalog(bool atlas = false);
+Catalog makeCatalog(bool atlas = false, bool solo = false);
 
 }  // namespace canopy

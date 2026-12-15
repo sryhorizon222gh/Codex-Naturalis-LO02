@@ -67,7 +67,7 @@ std::optional<TyborMove> takeColumn(const Catalog& catalog, Market& market, Riva
         } else if (face.points == 5) {
             reason = Decision::Five;
         } else if (std::any_of(objectives.begin(), objectives.end(), [&](auto goal) {
-            return matches(card, goals(true).at(goal));
+            return matches(card, goals(true, true).at(goal));
         })) {
             reason = Decision::Objective;
         } else if (!market.visible(field)) {

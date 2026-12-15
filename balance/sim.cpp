@@ -38,7 +38,7 @@ double value(const Game& game, int policy, CardId id, Side side, Coord pos, cons
     double goalValue = 0;
     std::optional<Board> projected;
     for (auto goalId : {ids[0], ids[1], player.privateGoal.value()}) {
-        const auto& goal = goals(game.rules().atlas).at(goalId);
+        const auto& goal = game.objectivesTable().at(goalId);
         if (!goal.patterns.empty()) {
             if (!projected) {
                 projected = player.board;
@@ -126,7 +126,7 @@ void simulate(std::ostream& out, int index, unsigned seed, bool atlas, bool quic
             << result.winners.size() << ',' << (n==1 ? result.rows[1].total() : 0) << ',' << rests[i];
         std::size_t j = 0;
         for (auto goal : {g.publicGoals()[0], g.publicGoals()[1], player.privateGoal.value()})
-            out << ',' << goals(atlas)[goal].name << ',' << row.goals[j++].points;
+            out << ',' << g.objectivesTable()[goal].name << ',' << row.goals[j++].points;
         out << ',';
         for (auto id : played[i]) out << id << ' ';
         out << '\n';

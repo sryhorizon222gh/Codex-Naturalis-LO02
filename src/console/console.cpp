@@ -70,7 +70,7 @@ void showPublicGoals(std::ostream& output, const Game& game)
     output << "Public goals\n";
     for (const auto goal : game.publicGoals()) {
         output << "  ";
-        showGoal(output, goal);
+        showGoal(output, goal, game.rival().has_value());
     }
 }
 
@@ -133,7 +133,7 @@ bool setupTurn(std::istream& input, std::ostream& output, Game& game)
     output << "Choose a private goal\n";
     for (std::size_t i = 0; i < player.offeredGoals.size(); ++i) {
         output << "  " << i + 1 << "  ";
-        showGoal(output, player.offeredGoals[i]);
+        showGoal(output, player.offeredGoals[i], game.rival().has_value());
     }
 
     while (const auto line = read(input, output, "Camp face and goal [f 1, b 2, ...] > ")) {
@@ -151,7 +151,8 @@ bool setupTurn(std::istream& input, std::ostream& output, Game& game)
 void showTurn(std::ostream& output, const Game& game)
 {
     const auto& player = game.activePlayer();
-    output << "\nRound " << game.round() << " | " << player.name << "\n";
+    output << "\nRound " << game.round() << " | Target " << game.rules().scoreTarget(game.rival().has_value())
+           << " | " << player.name << "\n";
     if (game.stage() == RoundStage::Final) {
         output << (game.drawAllowed() ? "Final round. Draw if available.\n"
                                       : "Final round. Human players do not draw this round.\n");
@@ -165,7 +166,7 @@ void showTurn(std::ostream& output, const Game& game)
     output << '\n';
     showPublicGoals(output, game);
     output << "Your goal\n  ";
-    showGoal(output, *player.privateGoal);
+    showGoal(output, *player.privateGoal, game.rival().has_value());
 
     output << "Map (x right, y down)\n";
     for (const auto& [position, tile] : player.board.tiles()) {
@@ -380,7 +381,7 @@ std::optional<std::vector<std::string>> readNames(std::istream& input, std::ostr
 
 int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, RuleConfig rules)
 {
-    output << "Canopy Transects V1.1.3\n1 vs Ranger | 2-4 local players\n";
+    output << "Canopy Transects V1.1.4\n1 vs Ranger | 2-4 local players\n";
     for (;;) {
         output << (rules.regularRounds ? "Quick (8 rounds + final)" : "Classic (no round cap)")
                << " | Type classic or quick to switch.\n";

@@ -226,6 +226,27 @@ std::vector<int> simulate(unsigned seed, int count, RuleConfig rules, bool obser
 
 void revisionTests()
 {
+    auto quick = RuleConfig::quick();
+    CHECK(quick.scoreTarget(false) == 20);
+    quick.atlas = true;
+    CHECK(quick.scoreTarget(false) == 12 && quick.scoreTarget(true) == 20);
+    Game solo({"A"}, 12, quick);
+    Game multi({"A", "B"}, 12, quick);
+    CHECK(solo.objectivesTable()[2].points == 4 && multi.objectivesTable()[2].points == 2);
+    CHECK(solo.catalog().at(74).face(Side::Front).nativeNeeded == 4);
+    CHECK(multi.catalog().at(74).face(Side::Front).nativeNeeded == 3);
+
+    // A mirrored Wet Transect, then both orientations sharing the same camp.
+    const auto& catalog = multi.catalog();
+    Board board;
+    board.start(catalog, 18, Side::Back);
+    CHECK(board.place(catalog, 2, Side::Back, {1,-1}));
+    CHECK(board.place(catalog, 36, Side::Back, {-1,1}));
+    CHECK(scoreGoal(catalog, board, multi.objectivesTable()[7]).points == 5);
+    CHECK(scoreGoal(catalog, board, solo.objectivesTable()[7]).points == 0);
+    CHECK(board.place(catalog, 3, Side::Back, {-1,-1}));
+    CHECK(board.place(catalog, 37, Side::Back, {1,1}));
+    CHECK(scoreGoal(catalog, board, multi.objectivesTable()[7]).points == 5);
     stall();
     simultaneousTriggers();
     lastSeatTriggers();

@@ -88,6 +88,7 @@ public:
     bool canRest() const;
     bool drawAllowed() const { return stage_ != RoundStage::Final || rules_.drawOnFinalRound; }
     bool isTybor() const { return rules_.opponent != Opponent::Ranger; }
+    const std::vector<Goal>& objectivesTable() const { return goals(rules_.atlas, rival_.has_value()); }
     const RuleConfig& rules() const { return rules_; }
     const std::vector<GameEvent>& events() const { return events_; }
 

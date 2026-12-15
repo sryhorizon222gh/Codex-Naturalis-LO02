@@ -1,14 +1,14 @@
-# Canopy Transects V1.1.3
+# Canopy Transects V1.1.4
 
-## V1.1.3 平衡性测试
+## V1.1.4 平衡性测试
 
-本版继承 V1.1.2 的玩法和牌表，新增独立模拟器。查看[实验结论与复现方法](balance/README.md)及[17,800 局统计报告](balance/report.md)。
+本版基于 V1.1.3，仅调整多人规则。两套牌组下 Understory、Dry Air、Four Habitats 每组分别为 1、1、2 分，三个位置目标接受左右镜像，仍禁止同一目标重复用牌。Atlas 多人 Summit 需要三个本生境和一个下一生境，快速多人局达 12 分触发收尾。其余模式维持 20 分。单人沿用旧规则。查看[实验结论与复现方法](balance/README.md)及[17,800 局统计报告](balance/report.md)。
 
-独立开发目录，基于 release/1.1.1 的提交 4456759。保留默认 Original 86 和 Ranger。详见 [Readme](Readme.md)。
+独立开发目录，基于 V1.1.3。保留默认 Original 86 和 Ranger。详见 [Readme](Readme.md)。
 
 ## Atlas 102 与 Tybor
 
-Atlas 为原创扩展牌组，按基础规则书的组件数量组织，并非经逐张核验的官方牌表。使用 `atlas` 切换，或者启动时传入 `--atlas`。联机房主示例为 `.\build-v1.1.3\canopy_transects.exe --server 3 5555 --atlas --quick`。加入者不传牌组选项，程序根据服务器状态选用牌表。两个牌组的数字 ID 含义不同，所有参与者应使用 V1.1.3。
+Atlas 为原创扩展牌组，按基础规则书的组件数量组织，并非经逐张核验的官方牌表。使用 `atlas` 切换，或者启动时传入 `--atlas`。联机房主示例为 `.\build-v1.1.4\canopy_transects.exe --server 3 5555 --atlas --quick`。加入者不传牌组选项，程序根据服务器状态选用牌表。两个牌组的数字 ID 含义不同，所有参与者应使用 V1.1.4，旧客户端会显示旧分值。
 
 | 内容 | Original | Atlas |
 |---|---:|---:|
@@ -17,7 +17,7 @@ Atlas 为原创扩展牌组，按基础规则书的组件数量组织，并非�
 | Survey | 24 | 40，每生境增加三张 Link 与一张 Summit |
 | 目标 | 10 | 16，增加四个三同类生境目标、一个三种证据目标和一个双 Call 目标 |
 
-Link 的正面得分为 1 加本次覆盖角数，Summit 正面要求四个本生境与一个下一生境，固定五分。旧牌组分值保持不变。两套牌组均已完成首轮模拟，仍需真人试玩。
+Link 的正面得分为 1 加本次覆盖角数，Summit 正面要求三个本生境（单人四个）与一个下一生境，固定五分。两套牌组均已完成首轮模拟，仍需真人试玩。
 
 ### Tybor 行动
 
@@ -40,7 +40,7 @@ Link 的正面得分为 1 加本次覆盖角数，Summit 正面要求四个本�
 | 常规轮次 | 无固定上限 | 最多八轮，随后最后一轮 |
 | 最后一轮 | 有牌则补 | 人类不补牌，Ranger 仍按原策略行动 |
 
-联机模式由服务端指定，大厅显示模式。客户端沿用 --join 参数，推荐全部使用同一版本。两种模式都可在任一方达到 20 分或两个暗牌堆均耗尽时提前收尾。补牌结束或无牌可补时检查，完成本轮后从先手开始再各行动一次。首次触发后不重复触发。同一行动同时满足多个条件时，分数优先于牌堆耗尽，牌堆耗尽优先于轮数上限。没有其他终局原因且全轮无放牌、无取牌时直接结算，优先于轮数上限。
+联机模式由服务端指定，大厅显示模式。客户端沿用 --join 参数，推荐全部使用同一版本。两种模式都可在任一方达到本局分数线或两个暗牌堆均耗尽时提前收尾。补牌结束或无牌可补时检查，完成本轮后从先手开始再各行动一次。首次触发后不重复触发。同一行动同时满足多个条件时，分数优先于牌堆耗尽，牌堆耗尽优先于轮数上限。没有其他终局原因且全轮无放牌、无取牌时直接结算，优先于轮数上限。
 
 ## 落牌、计分和事件
 
@@ -54,16 +54,16 @@ Link 的正面得分为 1 加本次覆盖角数，Summit 正面要求四个本�
 
 ## 开一局
 
-在 V1.1.3 目录的 PowerShell 中启动服务器。这里开两人局，默认 TCP 端口是 `5555`。
+在 V1.1.4 目录的 PowerShell 中启动服务器。这里开两人局，默认 TCP 端口是 `5555`。
 
 ```powershell
-.\build-v1.1.3\canopy_transects.exe --server 2
+.\build-v1.1.4\canopy_transects.exe --server 2
 ```
 
 房主在另一个 PowerShell 窗口先加入，输入昵称。
 
 ```powershell
-.\build-v1.1.3\canopy_transects.exe --join 127.0.0.1
+.\build-v1.1.4\canopy_transects.exe --join 127.0.0.1
 ```
 
 其他玩家把同一个 `canopy_transects.exe` 复制到各自的 Windows 电脑。比如放在当前目录，房主的局域网地址为 `192.168.1.23`，就运行下面的命令并输入昵称。用房主电脑的 `ipconfig` 查看实际 Wi-Fi 或以太网 IPv4 地址。连接时需要允许其他设备访问房主的私有网络 TCP 端口。
@@ -92,19 +92,19 @@ Link 的正面得分为 1 加本次覆盖角数，Summit 正面要求四个本�
 
 ## 连接与掉线
 
-房主服务器一次承载一局，结算后退出。开局前退出会释放座位，房主退出时由下一位已加入的玩家接任。开局后检测到玩家掉线，服务器会向其余玩家发送通知并结束本局。网络突然中断时，TCP 检测需要时间。若客户端正在等待键盘输入，会在继续提交命令时处理连接结束。V1.1.3 采用 TCP 明文，适用于可信局域网。
+房主服务器一次承载一局，结算后退出。开局前退出会释放座位，房主退出时由下一位已加入的玩家接任。开局后检测到玩家掉线，服务器会向其余玩家发送通知并结束本局。网络突然中断时，TCP 检测需要时间。若客户端正在等待键盘输入，会在继续提交命令时处理连接结束。V1.1.4 采用 TCP 明文，适用于可信局域网。
 
 ## 构建和验证
 
-从 V1.1.3 目录构建到 `build-v1.1.3`，该目录的 CMake 缓存对应新版路径。
+从 V1.1.4 目录构建到 `build-v1.1.4`，该目录的 CMake 缓存对应新版路径。
 
 ```powershell
-cmake -S . -B build-v1.1.3 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-v1.1.3
-ctest --test-dir build-v1.1.3 --output-on-failure
+cmake -S . -B build-v1.1.4 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-v1.1.4
+ctest --test-dir build-v1.1.4 --output-on-failure
 ```
 
-## V1.1.3 验证记录
+## V1.1.4 验证记录
 
 Windows、MinGW GCC 15.2、Ninja、Release 构建。CTest 10/10 通过，组名为 board、scoring、market、multiplayer、solo、console、revision、tybor、lan 和 simulation。Windows 配置时需找到 Python 3 才会注册 lan 组。
 

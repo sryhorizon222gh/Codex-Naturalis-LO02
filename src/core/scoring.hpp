@@ -27,6 +27,6 @@ struct GoalScore {
 
 int maxDisjointMatches(const std::vector<PatternMatch>& matches);
 GoalScore scoreGoal(const Catalog& catalog, const Board& board, const Goal& goal);
-const std::vector<Goal>& goals(bool atlas = false);
+const std::vector<Goal>& goals(bool atlas = false, bool solo = false);
 
 }  // namespace canopy

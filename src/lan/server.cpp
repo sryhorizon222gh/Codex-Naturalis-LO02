@@ -118,7 +118,7 @@ Json publicState(const Game& game, int revision)
         market.push_back(std::move(slot));
     }
     Json state{{"type", "state"}, {"revision", revision}, {"round", game.round()},
-               {"atlas", game.rules().atlas}, {"mode", game.rules().regularRounds ? "quick" : "classic"},
+               {"scoreTarget", game.rules().scoreTarget(false)}, {"atlas", game.rules().atlas}, {"mode", game.rules().regularRounds ? "quick" : "classic"},
                {"drawOnFinalRound", game.rules().drawOnFinalRound},
                {"actor", game.phase() == Phase::Finished ? Json(nullptr) : Json(game.actor())},
                {"phase", phases.at(static_cast<std::size_t>(game.phase()))},
@@ -196,7 +196,7 @@ void Room::sendLobby()
     }
     for (std::size_t seat = 0; seat < seats_.size(); ++seat) {
         seats_[seat]->send({{"type", "lobby"}, {"seat", seat}, {"host", seat == 0},
-                           {"atlas", rules_.atlas}, {"mode", rules_.regularRounds ? "quick" : "classic"}, {"target", target_}, {"players", names}});
+                           {"scoreTarget", rules_.scoreTarget(false)}, {"atlas", rules_.atlas}, {"mode", rules_.regularRounds ? "quick" : "classic"}, {"target", target_}, {"players", names}});
     }
 }
 

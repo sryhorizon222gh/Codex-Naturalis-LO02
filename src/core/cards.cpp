@@ -110,7 +110,7 @@ Symbol nextHabitat(Symbol habitat)
     return habitats[(static_cast<std::size_t>(habitat) + 1) % habitats.size()];
 }
 
-Catalog makeCatalog(bool atlas)
+Catalog makeCatalog(bool atlas, bool solo)
 {
     const std::array<const char*, 12> fieldNames{
         "Footpath", "Lookout", "Hide", "Creek Bend", "Field Post", "Gully",
@@ -175,7 +175,7 @@ Catalog makeCatalog(bool atlas)
                 add(prefix + "Link " + symbolName(signs[i]), Kind::Survey, h, front, back);
             }
             Face summit{openPorts, Symbol::Blank, 5};
-            summit.nativeNeeded = 4;
+            summit.nativeNeeded = solo ? 4 : 3;
             summit.nextNeeded = 1;
             summit.ports[2] = Symbol::Closed;
             add(prefix + "Summit", Kind::Survey, h, summit, back);

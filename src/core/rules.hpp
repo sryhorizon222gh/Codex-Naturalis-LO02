@@ -14,6 +14,10 @@ struct RuleConfig {
     bool atlas = false;
     Opponent opponent = Opponent::Ranger;
 
+    int scoreTarget(bool solo) const {
+        return !solo && atlas && regularRounds == 8 && triggerScore == 20 ? 12 : triggerScore;
+    }
+
     static RuleConfig tybor(Opponent level) {
         RuleConfig result;
         result.atlas = true;

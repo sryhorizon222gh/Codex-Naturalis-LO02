@@ -47,7 +47,7 @@ multi=[r for r in rows if r['n']>1]
 duel=[r for r in multi if r['n']==2 and r['lineup']!='44']
 mirror=[r for r in multi if r['lineup']=='44']
 solo=[r for r in rows if r['n']==1]
-report=['# V1.1.3 游戏平衡性实测','',f'共 {len(matches):,} 局，{len(rows):,} 条模拟玩家记录。并列平分胜场。± 后为按种子分组的近似 95% 区间半宽，单位为百分点。规则、方法与限制见 [实验说明](README.md)。','',f"全部对局中有 {sum(g[0]['end']==3 for g in matches.values())} 局因全员停滞结束，共休整 {sum(r['rests'] for r in rows)} 次。"]
+report=['# V1.1.4 游戏平衡性实测','',f'共 {len(matches):,} 局，{len(rows):,} 条模拟玩家记录。并列平分胜场。± 后为按种子分组的近似 95% 区间半宽，单位为百分点。规则、方法与限制见 [实验说明](README.md)。','',f"全部对局中有 {sum(g[0]['end']==3 for g in matches.values())} 局因全员停滞结束，共休整 {sum(r['rests'] for r in rows)} 次。"]
 title('双人同策略先手检验','牌组 经典综合镜像局 先手胜率 后手胜率 共享胜利局数')
 for (deck,),g in grouped(mirror,'deck').items():
     first=[r for r in g if not r['order']]
