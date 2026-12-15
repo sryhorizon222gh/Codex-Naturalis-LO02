@@ -1,12 +1,16 @@
 # Canopy Transects
 
-**版本 1.1.2 · C++17 控制台卡牌游戏**
+## V1.1.3 平衡性测试
+
+本版继承 V1.1.2 的玩法和牌表，新增独立模拟器。查看[实验结论与复现方法](balance/README.md)及[17,800 局统计报告](balance/report.md)。
+
+**版本 1.1.3 · C++17 控制台卡牌游戏**
 
 ## 第一次玩，从这里开始
 
-### 开始 V1.1.2
+### 开始 V1.1.3
 
-打开本目录下的 `build-v1.1.2\canopy_transects.exe`。如果只有源码，先按下方[玩法指南](#玩法指南)编译。每条指令输入后按 Enter。
+打开本目录下的 `build-v1.1.3\canopy_transects.exe`。如果只有源码，先按下方[玩法指南](#玩法指南)编译。每条指令输入后按 Enter。
 
 | 人数菜单输入 | 效果 |
 |---|---|
@@ -32,7 +36,7 @@ Tybor 固定使用 Atlas 经典局，仅对本局生效。玩家先手，最终�
 
 ### 用两台电脑一起玩
 
-两台 Windows 电脑连到同一个可互通的 Wi-Fi，两人都使用相同的 V1.1.2 程序。下面以两个人、默认端口为例。
+两台 Windows 电脑连到同一个可互通的 Wi-Fi，两人都使用相同的 V1.1.3 程序。下面以两个人、默认端口为例。
 
 1. **房主开服务器。** 在「下载」文件夹的空白处点右键，选择「在终端中打开」，输入 `.\canopy_transects.exe --server 2` 并按回车。看到 `Listening` 后，保持窗口开着。
 2. **房主先加入。** 在同一文件夹再打开一个终端窗口，输入 `.\canopy_transects.exe --join 127.0.0.1`，然后输入昵称。
@@ -46,7 +50,7 @@ Tybor 固定使用 Atlas 经典局，仅对本局生效。玩家先手，最终�
 本说明适用于当前原型的原创牌组、目标和 Ranger 规则。
 
 - [玩法指南](#玩法指南)
-- [V1.1.2 更新、联机和验收说明](update.md)
+- [V1.1.3 更新、联机和验收说明](update.md)
 - [项目现状与优化规划](#项目现状与优化规划)
 - [项目构建思路](#项目构建思路)
 
@@ -57,15 +61,15 @@ Tybor 固定使用 Atlas 经典局，仅对本局生效。玩家先手，最终�
 在包含 `CMakeLists.txt` 的项目目录打开 PowerShell。需要 CMake 3.20 或更新版本、Ninja，以及支持 C++17 的编译器。以下命令适用于本项目验证过的 Windows + MinGW 环境，运行前请确认 `g++`、`cmake` 和 `ninja` 可从终端调用。
 
 ```powershell
-cmake -S . -B build-v1.1.2 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-v1.1.2
-.\build-v1.1.2\canopy_transects.exe
+cmake -S . -B build-v1.1.3 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-v1.1.3
+.\build-v1.1.3\canopy_transects.exe
 ```
 
 如需运行规则和控制台用例，构建后执行下列命令。
 
 ```powershell
-ctest --test-dir build-v1.1.2 --output-on-failure
+ctest --test-dir build-v1.1.3 --output-on-failure
 ```
 
 ### 2. 第一回合照着玩
@@ -73,7 +77,7 @@ ctest --test-dir build-v1.1.2 --output-on-failure
 默认经典模式。输入 quick 后回车切换到快速模式，输入 classic 可切回。也可以在启动命令末尾添加 --quick。选择模式后输入人数，返回菜单时会保留当前选择。输入 l 1 f 可在放牌阶段查看第一张手牌正面的合法坐标、各落点即时分和覆盖角数。启动后会看到以下菜单。每条指令输入完都按 Enter。
 
 ```text
-Canopy Transects V1.1.2
+Canopy Transects V1.1.3
 1 vs Ranger | 2-4 local players
 Classic (no round cap) | Type classic or quick to switch.
 Deck: Original 86 | Type atlas or original to switch.
@@ -325,7 +329,7 @@ Ranger 第一次取 Rain Survey 得 3 分，之后若取 Rain Field 得 1 分。
 
 ## 项目现状与优化规划
 
-当前版本为 `1.1.2`，程序名为 **Canopy Transects**。这是一个能从菜单运行到结算的 C++17 控制台原型。V1.1 新增了 Windows 局域网联机，玩法、数据和验证记录见 [更新说明](update.md)。工程按《LO02 Codex Naturalis 项目构建方案》的模块职责组织，牌组、计分参数、目标和 Ranger 自动对手采用原创设计。Tybor 已适配 Atlas，官方牌表与课程规则逐项验收仍待核对。
+当前版本为 `1.1.3`，程序名为 **Canopy Transects**。这是一个能从菜单运行到结算的 C++17 控制台原型。V1.1 新增了 Windows 局域网联机，玩法、数据和验证记录见 [更新说明](update.md)。工程按《LO02 Codex Naturalis 项目构建方案》的模块职责组织，牌组、计分参数、目标和 Ranger 自动对手采用原创设计。Tybor 已适配 Atlas，官方牌表与课程规则逐项验收仍待核对。
 
 ### 已构建的内容
 
