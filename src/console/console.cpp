@@ -70,7 +70,7 @@ void showPublicGoals(std::ostream& output, const Game& game)
     output << "Public goals\n";
     for (const auto goal : game.publicGoals()) {
         output << "  ";
-        showGoal(output, goal, game.rival().has_value());
+        showGoal(output, goal, game.rival().has_value(),game.rules().base);
     }
 }
 
@@ -97,6 +97,8 @@ void showMarket(std::ostream& output, const Game& game)
         if (source == Source::FieldDeck || source == Source::SurveyDeck) {
             const auto kind = source == Source::FieldDeck ? Kind::Field : Kind::Survey;
             output << game.market().deckSize(kind) << " left";
+            if(game.rules().base)
+                if(auto k=game.market().topKingdom(game.catalog(),kind)) output<<" | back: "<<baseName(*k);
         } else if (const auto visible = game.market().visible(source)) {
             const auto& card = game.catalog().at(*visible);
             output << card.name << " | ";
@@ -128,14 +130,28 @@ bool setupTurn(std::istream& input, std::ostream& output, Game& game)
     output << "\n  ";
     showFace(output, camp, Side::Back);
     output << '\n';
+    std::optional<Side> locked;
+    if(game.rules().base) {
+        while(!locked) {
+            auto choice=read(input,output,"Lock starter before revealing goals [f/b] > ");
+            if(!choice) return false;
+            if(choice->size()==1) locked=sideFrom(choice->front());
+        }
+    }
     showPublicGoals(output, game);
     showHand(output, game, "Opening hand");
     output << "Choose a private goal\n";
     for (std::size_t i = 0; i < player.offeredGoals.size(); ++i) {
         output << "  " << i + 1 << "  ";
-        showGoal(output, player.offeredGoals[i], game.rival().has_value());
+        showGoal(output, player.offeredGoals[i], game.rival().has_value(),game.rules().base);
     }
 
+    if(locked) {
+        while(auto choice=read(input,output,"Secret goal [1/2] > ")) {
+            if(auto n=numberFrom(*choice,1,2)) return bool(game.setup(game.actor(),*locked,*n-1));
+        }
+        return false;
+    }
     while (const auto line = read(input, output, "Camp face and goal [f 1, b 2, ...] > ")) {
         std::istringstream command(*line);
         char face = '\0';
@@ -166,7 +182,7 @@ void showTurn(std::ostream& output, const Game& game)
     output << '\n';
     showPublicGoals(output, game);
     output << "Your goal\n  ";
-    showGoal(output, *player.privateGoal, game.rival().has_value());
+    showGoal(output, *player.privateGoal, game.rival().has_value(),game.rules().base);
 
     output << "Map (x right, y down)\n";
     for (const auto& [position, tile] : player.board.tiles()) {
@@ -179,14 +195,14 @@ void showTurn(std::ostream& output, const Game& game)
     output << "Visible";
     for (std::size_t i = 0; i < visible.size(); ++i) {
         if (visible[i] != 0) {
-            output << " | " << symbolName(static_cast<Symbol>(i)) << ' ' << visible[i];
+            output << " | " << (game.rules().base?baseName:symbolName)(static_cast<Symbol>(i)) << ' ' << visible[i];
         }
     }
     output << '\n';
     if (game.isTybor()) {
         output << "Tybor resources";
         for (std::size_t i = 0; i < game.rival()->habitatVisits.size(); ++i) {
-            output << " | " << symbolName(static_cast<Symbol>(i)) << ' ' << game.rival()->habitatVisits[i];
+            output << " | " << (game.rules().base?baseName:symbolName)(static_cast<Symbol>(i)) << ' ' << game.rival()->habitatVisits[i];
         }
         output << '\n';
     }
@@ -381,15 +397,20 @@ std::optional<std::vector<std::string>> readNames(std::istream& input, std::ostr
 
 int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, RuleConfig rules)
 {
-    output << "Codex Naturalis V1.2-beta.1\n1 vs Ranger | 2-4 local players\n";
+    output << "Codex Naturalis V1.2-beta.2\n1 vs Ranger | 2-4 local players\n";
     for (;;) {
+        output << "Type base for 1-4 players (solo: standard Tybor). Type original or atlas for expansions.\n";
+        if(rules.base) output<<"Base 102 | normal rounds | 20 points\n";
+        else {
         output << (rules.regularRounds ? "Quick (8 rounds + final)" : "Classic (no round cap)")
                << " | Type classic or quick to switch.\n";
         output << "Deck: " << (rules.atlas ? "Atlas 102" : "Original 86")
                << " | Type atlas or original to switch.\n"
                << "Solo vs Tybor (Classic, Atlas): easy / tybor (standard) / hard\n";
+        }
         const auto line = read(input, output, "Players [1-4] or q > ");
         if (!line) break;
+        if (*line=="base") {rules=RuleConfig::foundation();continue;}
         if (*line == "quick" || *line == "classic") {
             const bool atlas = rules.atlas;
             rules = *line == "quick" ? RuleConfig::quick() : RuleConfig::classic();
@@ -397,6 +418,7 @@ int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, Ru
             continue;
         }
         if (*line == "atlas" || *line == "original") {
+            rules.base=false;
             rules.atlas = *line == "atlas";
             continue;
         }
@@ -416,6 +438,7 @@ int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, Ru
         if (!names) {
             break;
         }
+        if(selected.base && *playerCount==1) selected.opponent=Opponent::Standard;
         Game game(*names, seed++, selected);
         if (!play(input, output, game)) {
             break;

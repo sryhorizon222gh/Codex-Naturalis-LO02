@@ -64,7 +64,8 @@ GoalScore scoreGoal(const Catalog& catalog, const Board& board, const Goal& goal
                     const auto& [offset, habitat] = pattern[i];
                     match[i] = {placed.first.x + offset.x, placed.first.y + offset.y};
                     const auto tile = board.tiles().find(match[i]);
-                    if (tile == board.tiles().end() || catalog.at(tile->second.card).habitat != habitat) {
+                    if (tile == board.tiles().end() ||
+                        (goal.base && catalog.at(tile->second.card).kind == Kind::Base) || catalog.at(tile->second.card).habitat != habitat) {
                         valid = false;
                         break;
                     }

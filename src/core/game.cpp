@@ -48,7 +48,7 @@ std::vector<std::size_t> winners(const std::vector<ResultRow>& rows, bool solo)
 }
 
 Game::Game(std::vector<std::string> names, std::uint32_t seed, RuleConfig rules)
-    : Game(makeCatalog(rules.atlas, names.size() == 1), names, std::nullopt, seed, rules)
+    : Game(rules.base ? baseCatalog() : makeCatalog(rules.atlas, names.size() == 1), names, std::nullopt, seed, rules)
 {
 }
 
@@ -59,13 +59,15 @@ Game::Game(Catalog catalog, std::vector<std::string> names, std::optional<DeckOr
       market_(catalog_, [&] {
           auto decks = supply ? std::move(*supply) : shuffledSupply(catalog_, seed);
           if (rules.opponent == Opponent::Ranger) return decks;
-          if (!rival_ || !rules.atlas || rules.regularRounds) {
+          if (!rival_ || (!rules.atlas && !rules.base) || rules.regularRounds) {
               throw std::invalid_argument("Tybor requires a solo classic Atlas game.");
           }
           return prepareTybor(catalog_, std::move(decks), *rival_, rules.opponent);
       }()),
       rules_(rules)
 {
+    if (rules.base && (rules.atlas || rules.regularRounds || (rival_ && !isTybor())))
+        throw std::invalid_argument("Base play requires normal pace and Tybor for solo.");
     if (names.empty() || names.size() > 4 || (rules_.regularRounds && *rules_.regularRounds < 1) || rules_.triggerScore < 1 ||
         std::any_of(names.begin(), names.end(), [](const std::string& name) { return name.empty(); })) {
         throw std::invalid_argument("Choose 1 to 4 players, nonempty names and valid limits.");

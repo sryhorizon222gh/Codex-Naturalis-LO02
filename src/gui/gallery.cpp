@@ -71,7 +71,7 @@ Gallery::Gallery(QWidget* parent):QWidget(parent)
         filters->addWidget(box);
         return box;
     };
-    deck=filter({"Original   ·   86 张","Atlas   ·   102 张"});
+    deck=filter({"Original   ·   86 张","Atlas   ·   102 张","基础   ·   102 张"});
     mode=filter({"多人规则","单人规则"});
     category=filter({"营地    Camp","野外牌    Field","调查牌    Survey","目标牌    Goals"});
     list=new QListWidget;
@@ -119,6 +119,7 @@ Gallery::Gallery(QWidget* parent):QWidget(parent)
     shortcut(Qt::Key_Left,prev);
     shortcut(Qt::Key_Right,next);
     shortcut(Qt::Key_F,flip);
+    deck->setCurrentIndex(2);
     rebuild();
 }
 
@@ -134,9 +135,13 @@ void Gallery::rebuild()
     canvas->card=nullptr;
     canvas->goal=nullptr;
     list->clear();
-    catalog=makeCatalog(atlas,solo);
+    bool base=deck->currentIndex()==2;
+    catalog=base?baseCatalog():makeCatalog(atlas,solo);
+    mode->setVisible(!base);
+    category->setItemText(1,base?"资源牌":"野外牌    Field");
+    category->setItemText(2,base?"黄金牌":"调查牌    Survey");
     if(category->currentIndex()==3) {
-        for(const auto& g:goals(atlas,solo)) list->addItem(QString::fromStdString(g.name));
+        for(const auto& g:(base?baseGoals():goals(atlas,solo))) list->addItem(QString::fromStdString(g.name));
     } else {
         for(auto id:catalog.ids(static_cast<Kind>(category->currentIndex()))) {
             auto* row=new QListWidgetItem(QString::fromStdString(catalog.at(id).name),list);
@@ -156,11 +161,11 @@ void Gallery::refresh()
     legend->setVisible(!task);
     QString tag;
     if(task) {
-        const auto& g=goals(deck->currentIndex(),mode->currentIndex()).at(row);
+        const auto& g=(deck->currentIndex()==2?baseGoals():goals(deck->currentIndex(),mode->currentIndex())).at(row);
         canvas->goal=&g;
         canvas->card=nullptr;
         tag="OBJECTIVE";
-        detail->setText(g.patterns.empty() ?
+        detail->setText(g.base && !g.patterns.empty()?QString("按图示方向和王国排列，不可镜像。起始牌不参与。"):g.patterns.empty() ?
             "按终局可见符号计分，每凑齐图示数量算一组。\n同一目标内，每个符号只能使用一次。" :
             QString("按固有生境匹配，图中列出全部 %1 种方向。每张牌在该目标内仅用一次。\n绿色为蕨叶，蓝色为雨水，赭色为岩土，紫色为风。").arg(g.patterns.size()));
     } else {
@@ -172,9 +177,9 @@ void Gallery::refresh()
         flip->setText(reversed?"看正面   F":"看背面   F");
         tag=QString("NO. %1    /    %2").arg(c.id,3,10,QChar('0')).arg(reversed?"BACK":"FRONT");
         QStringList symbols;
-        for(auto v:f.ports) symbols << art::name(v);
+        for(auto v:f.ports) symbols << art::name(v,f.base);
         detail->setText(QString("生境  %1   ·   中心  %2\n四角    %3")
-            .arg(art::name(c.habitat),f.center==Symbol::Blank?"无":art::name(f.center),symbols.join("   /   ")));
+            .arg(c.base() && c.kind==Kind::Base?QString("无"):art::name(c.habitat,f.base),art::centers(f),symbols.join("   /   ")));
     }
     caption->setText(QString("%1     ·     %2 / %3").arg(tag).arg(row+1).arg(list->count()));
     canvas->update();
@@ -220,6 +225,14 @@ bool Gallery::check(const QString& snapshots)
             if(list->currentRow()!=0) return false;
         }
     }
+    deck->setCurrentIndex(2);
+    category->setCurrentIndex(0);
+    list->setCurrentRow(4);
+    if(!canvas->card || canvas->card->id!=85 || !capture("base-starter")) return false;
+    category->setCurrentIndex(3);
+    list->setCurrentRow(6);
+    if(canvas->goal!=&baseGoals()[6] || !capture("base-pattern")) return false;
+    deck->setCurrentIndex(1);
     window()->resize(860,600);
     mode->setCurrentIndex(0);
     list->setCurrentRow(9);

@@ -17,7 +17,7 @@ using namespace canopy;
 QString Table::instructions()
 {
     return "开局  ·  正式局选营地面和一张秘密目标。练习自动选背面和首个目标。\n\n"
-           "放牌  ·  选手牌，按 F 翻面，点 ＋ 落子。至少斜接一角，所有相接角都要开放。○ 空角可接，× 封闭。图标代表资源，旧角被盖后不再计数。门槛看落子前的资源，不消耗。\n\n"
+           "放牌  ·  选手牌，按 F 翻面，点 ＋ 落子。至少斜接一角，旧牌相接角须开放，扩展还检查新牌。○ 空角可接，× 封闭。图标代表资源，旧角被盖后不再计数。门槛看落子前的资源，不消耗。\n\n"
            "补牌  ·  点右侧明牌或暗抽一张。按 I 只看牌。拖动平移，滚轮缩放，空格适应。右键取消选牌。\n\n"
            "收尾  ·  即时分达标、两堆抽空或快速局满八轮，打完当轮再玩一轮。快速局最后一轮不补牌。全轮无进展时可直接结束。\n\n"
            "胜负  ·  即时分加目标分。多人同分比目标分，仍同分并列。打平 Ranger 并列，打平 Tybor 算对手赢。";
@@ -136,6 +136,8 @@ void Table::guide()
 void Table::inspect(int index)
 {
     if(!game || (screens->currentIndex()!=0 && screens->currentWidget()!=opening && screens->currentWidget()!=viewer)) return;
+    if(screens->currentWidget()==opening && game->rules().base && camps[0]->isEnabled()) return;
+    for(int i=3;i<7;++i) sources[i]->setText(QString(game->rules().base?(i<5?"资源 %1":"黄金 %1"):(i<5?"野外 %1":"调查 %1")).arg(i<5?i-2:i-4));
     const auto& cards=game->activePlayer().hand;
     std::array<std::optional<CardId>,7> ids{};
     for(int i=0;i<7;++i) {
@@ -155,9 +157,9 @@ void Table::inspect(int index)
     const auto& f=card.face(face);
     enlarged->setPixmap(cardImage(card,face));
     legend->setText(QString("%1  ·  %2面    |    生境 %3    |    中心 %4\n左上 %5    右上 %6    右下 %7    左下 %8\n%9")
-        .arg(QString::fromStdString(card.name),face==Side::Front?"正":"背",art::name(card.habitat),
-             f.center==Symbol::Blank?QString("无"):art::name(f.center),art::name(f.ports[0]),art::name(f.ports[1]),
-             art::name(f.ports[2]),art::name(f.ports[3]),art::needs(card,f)+"    ·    "+art::reward(f)));
+        .arg(QString::fromStdString(card.name),face==Side::Front?"正":"背",art::name(card.habitat,f.base),
+             art::centers(f),art::name(f.ports[0],f.base),art::name(f.ports[1],f.base),
+             art::name(f.ports[2],f.base),art::name(f.ports[3],f.base),art::needs(card,f)+"    ·    "+art::reward(f)));
     if(screens->currentWidget()!=viewer) prior=screens->currentWidget();
     screens->setCurrentWidget(viewer);
 }

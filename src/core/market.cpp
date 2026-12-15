@@ -80,6 +80,14 @@ bool Market::canDraw() const
     });
 }
 
+std::optional<Symbol> Market::topKingdom(const Catalog& catalog,Kind kind) const
+{
+    if (kind!=Kind::Field && kind!=Kind::Survey) return std::nullopt;
+    const auto& deck=rows_[kind==Kind::Field?0:1].deck;
+    if(deck.empty()) return std::nullopt;
+    return catalog.at(deck.back()).habitat;
+}
+
 bool Market::decksEmpty() const
 {
     return rows_[0].deck.empty() && rows_[1].deck.empty();

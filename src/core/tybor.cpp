@@ -60,14 +60,17 @@ std::optional<TyborMove> takeColumn(const Catalog& catalog, Market& market, Riva
         const auto resources = [&](Symbol h) {
             return rival.habitatVisits.at(static_cast<std::size_t>(h));
         };
-        if (resources(card.habitat) >= face.nativeNeeded &&
+        bool affordable=true;
+        for(std::size_t i=0;i<face.cost.size();++i)
+            affordable &= rival.habitatVisits[i]>=face.cost[i];
+        if (affordable && resources(card.habitat) >= face.nativeNeeded &&
             resources(nextHabitat(card.habitat)) >= face.nextNeeded) {
             reason = Decision::Score;
             points = face.points;
         } else if (face.points == 5) {
             reason = Decision::Five;
         } else if (std::any_of(objectives.begin(), objectives.end(), [&](auto goal) {
-            return matches(card, goals(true, true).at(goal));
+            return matches(card, (face.base ? baseGoals() : goals(true, true)).at(goal));
         })) {
             reason = Decision::Objective;
         } else if (!market.visible(field)) {

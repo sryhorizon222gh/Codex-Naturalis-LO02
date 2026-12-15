@@ -17,6 +17,7 @@ struct Goal {
     int points;
     Counts required{};
     std::vector<HabitatPattern> patterns;
+    bool base = false;
 };
 
 struct GoalScore {
@@ -25,6 +26,7 @@ struct GoalScore {
     int points;
 };
 
+const std::vector<Goal>& baseGoals();
 int maxDisjointMatches(const std::vector<PatternMatch>& matches);
 GoalScore scoreGoal(const Catalog& catalog, const Board& board, const Goal& goal);
 const std::vector<Goal>& goals(bool atlas = false, bool solo = false);

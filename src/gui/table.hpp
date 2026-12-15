@@ -19,6 +19,7 @@ private:
     std::unique_ptr<canopy::Game> game;
     QStackedWidget* screens;
     BoardView* view;
+    QLabel* marketLabels[2];
     QLabel *status,*hint,*resources,*targets,*marketTitle,*cover,*zoomLabel;
     QPushButton *flip,*rest,*resume,*fitButton;
     std::array<QPushButton*,3> hand;
@@ -53,7 +54,11 @@ private:
     void dismissPreview();
     void replay();
     void buildPages();
+    QLabel *starterHint;
+    QLabel *goalHeading,*handHeading;
+    QPushButton* openingInspect;
     void showOpening();
+    void revealOpening(bool);
     void confirmOpening();
     void showStandings();
     void observe(std::size_t seat);

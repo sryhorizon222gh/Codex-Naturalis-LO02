@@ -37,6 +37,10 @@ struct Face {
     Symbol evidence = Symbol::Blank;
     int nativeNeeded = 0;
     int nextNeeded = 0;
+    std::array<Symbol,2> extra{Symbol::Blank,Symbol::Blank};
+    std::array<int,4> cost{};
+    bool base = false;
+    std::array<Symbol,3> centers() const { return {center,extra[0],extra[1]}; }
 };
 
 struct Card {
@@ -46,6 +50,7 @@ struct Card {
     Symbol habitat;
     std::array<Face, 2> faces;
 
+    bool base() const { return faces[0].base; }
     const Face& face(Side side) const;
 };
 
@@ -60,6 +65,8 @@ private:
 };
 
 Symbol nextHabitat(Symbol habitat);
+Catalog baseCatalog();
+const char* baseName(Symbol);
 Catalog makeCatalog(bool atlas = false, bool solo = false);
 
 }  // namespace canopy

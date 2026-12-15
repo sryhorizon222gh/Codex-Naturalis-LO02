@@ -13,7 +13,7 @@ function(enable_project_warnings target)
     endif()
 endfunction()
 
-add_library(canopy_rules src/core/cards.cpp src/core/board.cpp src/core/scoring.cpp
+add_library(canopy_rules src/core/base.cpp src/core/cards.cpp src/core/board.cpp src/core/scoring.cpp
                          src/core/tybor.cpp src/core/market.cpp src/core/game.cpp)
 target_include_directories(canopy_rules PUBLIC src)
 enable_project_warnings(canopy_rules)
@@ -38,6 +38,10 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(base_tests tests/base.cpp)
+    target_link_libraries(base_tests PRIVATE canopy_console)
+    enable_project_warnings(base_tests)
+    add_test(NAME base_rules COMMAND base_tests)
     add_executable(canopy_tests tests/rules.cpp tests/flow.cpp tests/tybor.cpp tests/revision.cpp tests/console.cpp tests/main.cpp)
     target_link_libraries(canopy_tests PRIVATE canopy_console)
     enable_project_warnings(canopy_tests)

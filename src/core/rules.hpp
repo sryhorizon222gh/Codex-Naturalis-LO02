@@ -14,6 +14,15 @@ struct RuleConfig {
     bool atlas = false;
     Opponent opponent = Opponent::Ranger;
 
+    bool base = false;
+
+    static RuleConfig foundation(Opponent opponent = Opponent::Ranger) {
+        RuleConfig r;
+        r.base = true;
+        r.opponent = opponent;
+        return r;
+    }
+
     int scoreTarget(bool solo) const {
         return !solo && atlas && regularRounds == 8 && triggerScore == 20 ? 12 : triggerScore;
     }

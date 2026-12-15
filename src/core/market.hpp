@@ -30,6 +30,7 @@ public:
     bool canDraw(Source source) const;
     bool canDraw() const;
     bool decksEmpty() const;
+    std::optional<Symbol> topKingdom(const Catalog&,Kind) const;
     std::size_t deckSize(Kind kind) const;
     std::optional<CardId> visible(Source source) const;
     std::optional<CardId> draw(Source source);

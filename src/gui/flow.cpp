@@ -45,7 +45,7 @@ QString requirement(const Goal& g)
 {
     if(!g.patterns.empty()) return QString("按图排列三张生境牌，%1 种方向均可").arg(g.patterns.size());
     QStringList parts;
-    for(int i=0;i<7;++i) if(g.required[i]) parts<<art::name(Symbol(i))+" × "+QString::number(g.required[i]);
+    for(int i=0;i<7;++i) if(g.required[i]) parts<<art::name(Symbol(i),g.base)+" × "+QString::number(g.required[i]);
     return parts.join("   ");
 }
 }
@@ -69,7 +69,8 @@ void Table::buildPages()
     openingTitle=line(bar,{},18);
     bar->setStretch(0,1);
     connect(action(bar,"暂停"),&QPushButton::clicked,this,&Table::escape);
-    connect(action(bar,"看牌"),&QPushButton::clicked,this,[this]{inspect(0);});
+    openingInspect=action(bar,"看牌");
+    connect(openingInspect,&QPushButton::clicked,this,[this]{inspect(0);});
     connect(action(bar,"玩法指南"),&QPushButton::clicked,this,&Table::guide);
     publicNames=line(setup);
     auto* body=new QHBoxLayout;
@@ -78,7 +79,8 @@ void Table::buildPages()
     body->addLayout(choices,3);
     for(int row=0;row<2;++row) {
         choices->addStretch();
-        line(choices,row?"02    保留一张秘密目标":"01    选择营地面    /    左正面  ·  右背面",18);
+        auto* heading=line(choices,row?"02    保留一张秘密目标":"01    选择营地面    /    左正面  ·  右背面",18);
+        if(row) goalHeading=heading;
         auto* pair=new QHBoxLayout;
         choices->addLayout(pair);
         auto* group=new QButtonGroup(opening);
@@ -93,14 +95,16 @@ void Table::buildPages()
         }
         connect(group,&QButtonGroup::idClicked,this,[this,row](int i){
             (row?goalChoice:campChoice)=i;
-            confirm->setEnabled(goalChoice>=0 && campChoice>=0);
+            confirm->setEnabled(campChoice>=0 && (goalChoice>=0 || (game->rules().base && camps[0]->isEnabled())));
         });
     }
+    starterHint=line(choices);
+    starterHint->setWordWrap(true);
     choices->addStretch();
     auto* cards=new QVBoxLayout;
     body->addLayout(cards,1);
     cards->addStretch();
-    line(cards,"起始手牌",18);
+    handHeading=line(cards,"起始手牌",18);
     for(auto& l:initial) l=line(cards);
     cards->addStretch();
     confirm=action(setup,"确认营地与秘密目标");
@@ -202,11 +206,42 @@ void Table::showOpening()
     }
     campChoice=goalChoice=-1;
     confirm->setEnabled(false);
+    revealOpening(!game->rules().base);
     screens->setCurrentWidget(opening);
+}
+
+void Table::revealOpening(bool reveal)
+{
+    starterHint->setVisible(!reveal);
+    if(!reveal) {
+        const auto& camp=game->catalog().at(game->activePlayer().camp);
+        QStringList lines;
+        for(auto side:{Side::Front,Side::Back}) {
+            const auto& f=camp.face(side);
+            QStringList corners;
+            for(auto s:f.ports) corners<<art::name(s,true);
+            lines<<(side==Side::Front?"正面":"背面")+QString("  ·  中心  ")+art::centers(f)
+                +"\n左上起顺时针    "+corners.join(" / ");
+        }
+        starterHint->setText(lines.join("\n\n")+"\n\n中心资源一直保留。角被盖住后，上面的资源就不算了。");
+    }
+    goalHeading->setVisible(reveal);
+    handHeading->setVisible(reveal);
+    publicNames->setVisible(reveal);
+    for(auto* l:initial) l->setVisible(reveal);
+    for(auto* b:offers) b->setVisible(reveal);
+    for(auto* b:camps) b->setEnabled(!reveal || !game->rules().base);
+    openingInspect->setEnabled(reveal);
+    confirm->setText(reveal?"确认营地与秘密目标":"锁定起始牌，再看手牌和目标");
 }
 
 void Table::confirmOpening()
 {
+    if(game->rules().base && campChoice>=0 && camps[0]->isEnabled()) {
+        revealOpening(true);
+        confirm->setEnabled(false);
+        return;
+    }
     if(campChoice<0 || goalChoice<0 || game->phase()!=Phase::Setup) return;
     if(!game->setup(game->actor(),campChoice?Side::Back:Side::Front,goalChoice)) return;
     if(game->rival()) showBoard(true);
@@ -248,7 +283,7 @@ void Table::observe(std::size_t seat)
         const auto& rival=*game->rival();
         observed->setText("自动对手按收集规则行动，没有铺牌棋盘");
         QStringList counts;
-        for(int i=0;i<4;++i) counts<<art::name(Symbol(i))+"  "+QString::number(rival.habitatVisits[i]);
+        for(int i=0;i<4;++i) counts<<art::name(Symbol(i),game->rules().base)+"  "+QString::number(rival.habitatVisits[i]);
         botStats->setText(QString("%1    /    %2 分\n\n生境收集\n\n%3\n\n%4")
             .arg(game->isTybor()?"Tybor":"Ranger").arg(rival.points).arg(counts.join("    "))
             .arg(game->isTybor()?"达成计分条件的调查牌直接得分":QString("已含多样性奖励 %1 分").arg(rival.diversityPoints)));
@@ -278,7 +313,7 @@ void Table::showGoals()
         QStringList missing;
         for(int j=0;j<7;++j) {
             int n=g.required[j]*(score.groups+1)-counts[j];
-            if(n>0) missing<<art::name(Symbol(j))+" × "+QString::number(n);
+            if(n>0) missing<<art::name(Symbol(j),g.base)+" × "+QString::number(n);
         }
         goalNotes[i]->setText(progressText+"\n\n"+(g.patterns.empty()?"下一组还需\n"+missing.join("   "):requirement(g)));
     }

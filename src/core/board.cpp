@@ -62,7 +62,7 @@ Placement Board::inspect(const Catalog& catalog, CardId id, Side side, Coord whe
         const auto& tile = found->second;
         const auto& oldCard = catalog.at(tile.card);
         const auto oldPort = (direction + 2) % corners.size();
-        if (face.ports[direction] == Symbol::Closed ||
+        if ((!face.base && face.ports[direction] == Symbol::Closed) ||
             oldCard.face(tile.side).ports[oldPort] == Symbol::Closed ||
             tile.covered.test(oldPort)) {
             return {"A touching corner is closed or covered.", {}, 0};
@@ -75,6 +75,8 @@ Placement Board::inspect(const Catalog& catalog, CardId id, Side side, Coord whe
         return {"Connect to at least one diagonal corner.", {}, 0};
     }
     const auto symbols = visible(catalog);
+    for (std::size_t i=0; i<face.cost.size(); ++i)
+        if (symbols[i]<face.cost[i]) return {"Not enough visible kingdom resources.", {}, 0};
     if (face.nativeNeeded != 0 || face.nextNeeded != 0) {
         if (count(symbols, card.habitat) < face.nativeNeeded ||
             count(symbols, nextHabitat(card.habitat)) < face.nextNeeded) {
@@ -92,18 +94,21 @@ Placement Board::inspect(const Catalog& catalog, CardId id, Side side, Coord whe
             --result.after[index];
         }
     }
-    addVisible(result.after, face.center);
+    for (auto s:face.centers()) addVisible(result.after,s);
     for (const auto port : face.ports) {
         addVisible(result.after, port);
     }
     result.points = face.points;
-    if (face.bonus == Bonus::Corners) {
+    // In the base deck the printed number is a multiplier, not an extra award.
+    if (face.base && face.bonus == Bonus::Corners) {
+        result.points *= static_cast<int>(result.covered.size());
+    } else if (face.base && face.bonus == Bonus::Evidence) {
+        result.points *= count(result.after,face.evidence);
+    } else if (face.bonus == Bonus::Corners) {
         result.points += static_cast<int>(result.covered.size());
-    }
-    if (face.bonus == Bonus::HabitatVariety) {
+    } else if (face.bonus == Bonus::HabitatVariety) {
         result.points += static_cast<int>(neighboringHabitats.size());
-    }
-    if (face.bonus == Bonus::Evidence) {
+    } else if (face.bonus == Bonus::Evidence) {
         result.points += std::min(3, count(result.after, face.evidence));
     }
     return result;
@@ -154,7 +159,7 @@ Counts Board::visible(const Catalog& catalog) const
     for (const auto& placed : tiles_) {
         const auto& tile = placed.second;
         const auto& face = catalog.at(tile.card).face(tile.side);
-        addVisible(symbols, face.center);
+        for (auto s:face.centers()) addVisible(symbols,s);
         for (std::size_t i = 0; i < corners.size(); ++i) {
             if (!tile.covered.test(i)) {
                 addVisible(symbols, face.ports[i]);

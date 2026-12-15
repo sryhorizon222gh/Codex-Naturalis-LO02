@@ -4,7 +4,8 @@
 
 namespace art {
 using namespace canopy;
-QString name(Symbol symbol);
+QString name(Symbol symbol,bool base=false);
+QString centers(const Face&);
 QString reward(const Face& face);
 QString needs(const Card& card, const Face& face);
 void drawCard(QPainter&, QRectF, const Card&, Side, std::bitset<4> covered = {});

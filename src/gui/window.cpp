@@ -6,6 +6,7 @@
 #include <QCloseEvent>
 #include <QDir>
 #include <QLabel>
+#include <QListView>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRandomGenerator>
@@ -37,7 +38,7 @@ QPushButton* button(QVBoxLayout* layout, QString text, const char* id)
 
 Window::Window()
 {
-    setWindowTitle("Codex Naturalis  ·  V1.2-beta.1");
+    setWindowTitle("Codex Naturalis  ·  V1.2-beta.2");
     resize(1120,720);
     setMinimumSize(860,600);
     setStyleSheet(R"(
@@ -94,7 +95,7 @@ Window::Window()
     connect(button(menu,"棋盘练习     →","practice"),&QPushButton::clicked,this,[this]{
         root->setCurrentWidget(table);
         const auto seed=QRandomGenerator::global()->generate();
-        table->start(std::make_unique<Game>(std::vector<std::string>{"玩家"},seed),true,seed);
+        table->start(std::make_unique<Game>(std::vector<std::string>{"玩家"},seed,RuleConfig::foundation(Opponent::Standard)),true,seed);
     });
     connect(button(menu,"单人游戏     →","solo"),&QPushButton::clicked,this,[this]{openSetup(true);});
     connect(button(menu,"同机多人     ·     2–4 人","local"),&QPushButton::clicked,this,[this]{openSetup(false);});
@@ -105,8 +106,8 @@ Window::Window()
     connect(button(menu,"玩法指南","guide"),&QPushButton::clicked,this,[this]{pages->setCurrentIndex(Guide);});
     connect(button(menu,"退出游戏","exit"),&QPushButton::clicked,this,&QWidget::close);
     menu->addSpacing(6);
-    label(menu,"V1.2-beta.1     /     F11   Fullscreen","version");
-    label(menu,"练习自动开局。单人和同机模式可手动选牌。","hint");
+    label(menu,"V1.2-beta.2     /     F11   Fullscreen","version");
+    label(menu,"练习自动开局。正式局默认基础玩法，可选扩展。","hint");
     menu->addStretch();
 
     auto* setup=page("02    /    SETUP");
@@ -125,9 +126,11 @@ Window::Window()
         return c;
     };
     count=combo({"人数    ·    2 人","人数    ·    3 人","人数    ·    4 人"},"人数");
-    opponent=combo({"对手    ·    Ranger","Tybor    ·    简单","Tybor    ·    标准","Tybor    ·    困难"},"对手");
-    deck=combo({"牌组    ·    Original 86","牌组    ·    Atlas 102"},"牌组");
+    opponent=combo({"扩展    ·    Ranger","Atlas Tybor    ·    简单","Atlas Tybor    ·    标准","Atlas Tybor    ·    困难","基础 Tybor    ·    简单","基础 Tybor    ·    标准","基础 Tybor    ·    困难"},"对手");
+    deck=combo({"扩展    ·    Original 86","扩展    ·    Atlas 102","基础玩法    ·    102 张"},"牌组");
     pace=combo({"模式    ·    经典","模式    ·    快速"},"模式");
+    opponent->setCurrentIndex(5);
+    deck->setCurrentIndex(2);
     for(auto* c : {count,opponent,deck,pace})
         connect(c,&QComboBox::currentIndexChanged,this,&Window::refresh);
     notice=label(setup,"","notice");
@@ -192,9 +195,13 @@ void Window::refresh()
     for(int i=1;i<4;++i) names[i]->setVisible(!solo && i<count->currentIndex()+2);
     const bool tybor=solo && opponent->currentIndex()>0;
     // Tybor has a fixed preset. Leave the editable deck and pace untouched.
+    if(solo && !tybor && deck->currentIndex()==2) deck->setCurrentIndex(0);
+    // Ranger is an expansion opponent. Hide the base preset for that pairing.
+    if(auto* list=qobject_cast<QListView*>(deck->view())) list->setRowHidden(2,solo && !tybor);
     deck->setVisible(!tybor);
-    pace->setVisible(!tybor);
-    notice->setText(tybor ? "Tybor 固定使用 Atlas 经典局，平分时玩家未获胜。" :
+    pace->setVisible(!tybor && deck->currentIndex()!=2);
+    notice->setText((tybor?opponent->currentIndex()>3:deck->currentIndex()==2)?
+        "基础玩法 · 20 分收尾，先选起始牌再看目标。":tybor ? "Tybor 固定使用 Atlas 经典局，平分时玩家未获胜。" :
         "姓名留空将使用默认玩家名。");
 }
 
@@ -216,14 +223,18 @@ void Window::preview()
     }
     auto rules=pace->currentIndex()?RuleConfig::quick():RuleConfig::classic();
     rules.atlas=deck->currentIndex()==1;
-    if(solo && opponent->currentIndex())
+    if(solo && opponent->currentIndex() && opponent->currentIndex()<=3)
         rules=RuleConfig::tybor(static_cast<Opponent>(opponent->currentIndex()));
+    if(solo && opponent->currentIndex()>3)
+        rules=RuleConfig::foundation(static_cast<Opponent>(opponent->currentIndex()-3));
+    else if(!(solo && opponent->currentIndex()) && deck->currentIndex()==2)
+        rules=RuleConfig::foundation();
     pendingSeed=QRandomGenerator::global()->generate();
     pending=std::make_unique<Game>(players,pendingSeed,rules);
     const auto& game=*pending;
     QStringList lines;
     lines << (solo ? opponent->currentText() : count->currentText())
-          << QString("%1   /   %2   /   %3 分收尾").arg(rules.atlas?"Atlas 102":"Original 86",
+          << QString("%1   /   %2   /   %3 分收尾").arg(rules.base?"基础 102":rules.atlas?"Atlas 102":"Original 86",
              rules.regularRounds?"快速":"经典").arg(rules.scoreTarget(solo))
           << "营地分配";
     for(int i=0;i<n;++i) {
@@ -232,8 +243,8 @@ void Window::preview()
         lines << shortName+"   ·   "+camp;
     }
     summary->setToolTip(labels.join('\n'));
-    lines << "公共目标";
-    for(auto id:game.publicGoals()) {
+    if(!rules.base) lines << "公共目标";
+    if(!rules.base) for(auto id:game.publicGoals()) {
         const auto& goal=game.objectivesTable().at(id);
         lines << QString::fromStdString(goal.name)+QString("   ·   %1 分 / 组").arg(goal.points);
     }
@@ -275,6 +286,8 @@ bool Window::check(const QString& snapshots)
     if(root->currentWidget()!=gallery) return false;
     gallery->back->click();
     click("solo");
+    if(deck->currentIndex()!=2 || opponent->currentIndex()!=5) return false;
+    deck->setCurrentIndex(0);
     opponent->setCurrentIndex(2);
     if(deck->isVisible() || !inspect(Setup,"solo")) return false;
     click("generate");
@@ -318,10 +331,10 @@ void Window::closeEvent(QCloseEvent* e)
 bool Window::safety(const QString& dir)
 {
     openSetup(true);
-    for(int i=1;i<=3;++i) {
+    for(int i=1;i<=6;++i) {
         opponent->setCurrentIndex(i);
         preview();
-        if(!pending || int(pending->rules().opponent)!=i || !pending->rules().atlas ||
+        if(!pending || int(pending->rules().opponent)!=(i-1)%3+1 || (i<=3?!pending->rules().atlas:!pending->rules().base) ||
            pending->rules().regularRounds || deck->isVisible() || pace->isVisible()) return false;
         back();
     }

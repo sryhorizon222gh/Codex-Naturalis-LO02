@@ -25,14 +25,14 @@
 在项目根目录使用 PowerShell、MinGW、CMake、Ninja 及 Python 3 标准库。运行脚本会重新生成同名实验数据。
 
 ~~~powershell
-cmake -S . -B build-beta1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-beta1 -j 6
-ctest --test-dir build-beta1 --output-on-failure
+cmake -S . -B build-beta2 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-beta2 -j 6
+ctest --test-dir build-beta2 --output-on-failure
 python balance/run.py
 python -X utf8 balance/report.py
 ~~~
 
-[模拟程序](sim.cpp) 直接链接游戏规则库。默认由 [批处理脚本](run.py) 启动八个进程。单局复现示例为 `"0 40000 1 0 2 4" | .\build-beta1\canopy_balance.exe`。输入依次为编号、种子、Atlas 标志、快速标志、对手编号、按座位排列的策略编号。相同环境和输入可重演，跨编译器随机序列可能有差异。
+[模拟程序](sim.cpp) 直接链接游戏规则库。默认由 [批处理脚本](run.py) 启动八个进程。单局复现示例为 `"0 40000 1 0 2 4" | .\build-beta2\canopy_balance.exe`。输入依次为编号、种子、Atlas 标志、快速标志、对手编号、按座位排列的策略编号。相同环境和输入可重演，跨编译器随机序列可能有差异。
 
 ## 样本与指标
 

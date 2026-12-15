@@ -45,9 +45,9 @@ void thumbnail(QPushButton* b,const Card& card,Side face)
     b->setIcon(QIcon(cardImage(card,face)));
     b->setAccessibleName(QString::fromStdString(card.name));
     QStringList ports;
-    for(auto s:f.ports) ports<<art::name(s);
+    for(auto s:f.ports) ports<<art::name(s,f.base);
     b->setAccessibleDescription(QString::fromStdString(card.name)+"\n"+art::reward(f)+"  ·  "+art::needs(card,f)
-                  +"\n"+ports.join(" / ")+(f.center==Symbol::Blank?"":"\n中心  "+art::name(f.center)));
+                  +"\n"+ports.join(" / ")+(f.center==Symbol::Blank?"":"\n中心  "+art::centers(f)));
 }
 }
 
@@ -166,7 +166,7 @@ Table::Table()
     for(int kind=0;kind<2;++kind) {
         auto* header=new QHBoxLayout;
         right->addLayout(header);
-        label(header,kind?"调查牌":"野外牌");
+        marketLabels[kind]=label(header,kind?"调查牌":"野外牌");
         auto* row=new QHBoxLayout;
         right->addLayout(row);
         for(int j=0;j<3;++j) {
@@ -278,6 +278,8 @@ void Table::showBoard(bool reset)
     for(const auto& s:game->scores()) scores<<playerName(s.name)+"  "+QString::number(s.immediate);
     status->setToolTip(scores.join("\n"));
     rest->setVisible(!picking && game->canRest());
+    marketLabels[0]->setText(game->rules().base?"资源牌":"野外牌");
+    marketLabels[1]->setText(game->rules().base?"黄金牌":"调查牌");
     marketTitle->setText(picking?"补一张 · 选框内明牌或暗抽":"公共牌区");
     for(int i=0;i<6;++i) {
         auto* b=market[i];
@@ -287,7 +289,11 @@ void Table::showBoard(bool reset)
         b->setEnabled(true);
         b->setCursor(picking && valid?Qt::PointingHandCursor:Qt::ArrowCursor);
         if(i%3==2) {
-            b->setText(QString("暗抽  ·  %1").arg(game->market().deckSize(i<3?Kind::Field:Kind::Survey)));
+            const auto kind=i<3?Kind::Field:Kind::Survey;
+            auto label=QString("暗抽  ·  %1").arg(game->market().deckSize(kind));
+            if(game->rules().base)
+                if(auto k=game->market().topKingdom(game->catalog(),kind)) label=art::name(*k,true)+"  "+label;
+            b->setText(label);
             b->setEnabled(valid && picking);
         } else if(auto id=game->market().visible(src)) {
             thumbnail(b,game->catalog().at(*id),Side::Front);
@@ -334,7 +340,7 @@ void Table::info(const Placement* preview)
     const auto current=player.board.visible(game->catalog());
     QStringList counts,delta;
     for(int i=0;i<7;++i) {
-        const auto symbol=art::name(Symbol(i));
+        const auto symbol=art::name(Symbol(i),game->rules().base);
         counts<<symbol+QString::number(current[i]);
         const int diff=preview?preview->after[i]-current[i]:0;
         if(diff) delta<<symbol+(diff>0?"+":"")+QString::number(diff);
@@ -353,8 +359,9 @@ void Table::info(const Placement* preview)
             QStringList lacking;
             auto need=[&](Symbol symbol,int required){
                 int n=required-count(current,symbol);
-                if(n>0) lacking<<art::name(symbol)+" × "+QString::number(n);
+                if(n>0) lacking<<art::name(symbol,f.base)+" × "+QString::number(n);
             };
+            for(int i=0;i<4;++i) need(Symbol(i),f.cost[i]);
             need(card.habitat,f.nativeNeeded);
             need(nextHabitat(card.habitat),f.nextNeeded);
             guide=(lacking.isEmpty()?QString("没有合法落点"):("资源不足，还缺"+lacking.join("、")))+"，请翻面或换牌";
@@ -411,12 +418,13 @@ bool Table::check(const QString& dir)
         QApplication::sendEvent(view->viewport(),&e);
     };
     if(!game || game->phase()!=Phase::Place || !hand[0]->isVisible()) return false;
-    for(int mode=0;mode<4;++mode) {
+    for(int mode=0;mode<5;++mode) {
         std::vector<std::string> names{"林溪"};
         if(mode==2) names={"青松森林生态调查队记录员甲","白露森林生态调查队记录员乙","林溪森林生态调查队记录员丙","云杉森林生态调查队记录员丁"};
-        if(mode==3) names={"青松","白露"};
+        if(mode>=3) names={"青松","白露"};
         auto rules=mode==1?RuleConfig::tybor(Opponent::Standard):mode==3?RuleConfig::classic():RuleConfig::quick();
         rules.atlas=mode==1 || mode==3;
+        if(mode==4) rules=RuleConfig::foundation();
         start(std::make_unique<Game>(names,42,rules),false,42);
         window()->resize(860,600);
         for(std::size_t i=0;i<names.size();++i) {
@@ -426,6 +434,13 @@ bool Table::check(const QString& dir)
             }
             if(!opening->isVisible() || game->actor()!=i || confirm->isEnabled()) return false;
             camps[i%2]->click();
+            if(mode==4) {
+                if(initial[0]->isVisible() || offers[0]->isVisible() || !confirm->isEnabled()) return false;
+                if(!i && !snap("base-start")) return false;
+                confirm->click();
+                if(camps[0]->isEnabled() || !offers[0]->isVisible()) return false;
+                if(!i && !snap("base-goal")) return false;
+            }
             if(confirm->isEnabled()) return false;
             offers[1-i%2]->click();
             if(!confirm->isEnabled()) return false;
@@ -441,12 +456,13 @@ bool Table::check(const QString& dir)
                player.board.tiles().at({0,0}).side!=(i%2?Side::Back:Side::Front)) return false;
         }
         int turn=0;
-        while(game->phase()!=Phase::Finished && turn<65) {
+        while(game->phase()!=Phase::Finished && turn<(mode==4?90:65)) {
             if(mode>=2) {
                 if(hand[0]->isVisible() || !resume->isVisible()) return false;
                 resume->click();
             }
             if(game->phase()!=Phase::Place || !hand[0]->isVisible()) return false;
+            if(mode==4 && !turn && !snap("base-board")) return false;
             if(mode==2 && !turn && !snap("long-board")) return false;
             if(!mode && !turn) {
                 window()->resize(860,600);
@@ -464,7 +480,7 @@ bool Table::check(const QString& dir)
             hand[0]->click();
             if(turn%2==0 || view->options().empty()) flip->click();
             if(view->options().empty() || (turn%2==0 && side!=Side::Back)) return false;
-            if(mode!=3 && turn==(mode==2?16:3)) {
+            if(mode<3 && turn==(mode==2?16:3)) {
                 auto count=game->events().size();
                 auto actor=game->actor();
                 standings->click();
@@ -534,7 +550,7 @@ bool Table::check(const QString& dir)
             if(!details->text().contains(QString("=    %1 分").arg(row.total()))) return false;
         if(mode==1 && !snap("tybor-result")) return false;
         if(mode==2 && !snap("result")) return false;
-        if(mode==3) {
+        if(mode==4) {
             returnHome->click();
             if(game || isVisible()) return false;
             break;
