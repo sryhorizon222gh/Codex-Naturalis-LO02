@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Diagnostics;
 using System.Reflection;
 using System.Windows.Forms;
-[assembly: AssemblyTitle("Canopy Transects")]
+[assembly: AssemblyTitle("Codex Naturalis")]
 [assembly: AssemblyVersion("1.2.0.1")]
 [assembly: AssemblyInformationalVersion("1.2-beta.1")]
 
@@ -17,7 +17,7 @@ class Portable {
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("game.zip"))
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
                 zip.ExtractToDirectory(dir);
-            string root = Path.Combine(dir, "Canopy-Transects-V1.2-beta.1-win64");
+            string root = Path.Combine(dir, "Codex-Naturalis-V1.2-beta.1-win64");
             var info = new ProcessStartInfo(Path.Combine(root, "canopy_gui.exe"));
             info.WorkingDirectory = root;
             info.UseShellExecute = false;
@@ -28,7 +28,7 @@ class Portable {
                 return game.ExitCode;
             }
         } catch (Exception e) {
-            MessageBox.Show(e.Message, "Canopy Transects", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(e.Message, "Codex Naturalis", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         } finally {
             try { Directory.Delete(dir, true); }

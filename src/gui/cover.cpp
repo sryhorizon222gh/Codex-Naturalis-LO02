@@ -99,8 +99,8 @@ void Cover::paintEvent(QPaintEvent*)
         p.drawText(QRect(-260,top,520,88),Qt::AlignCenter,value);
     };
     text(-332,"FIELD   NOTES     /     VOL.  I",13,3,QColor("#e6c887"));
-    text(-271,"Canopy",74,1,QColor("#fff4d6"));
-    text(-203,"Transects",61,1,QColor("#fff4d6"));
+    text(-271,"Codex",74,1,QColor("#fff4d6"));
+    text(-203,"Naturalis",61,1,QColor("#fff4d6"));
     text(242,"BOTANICAL    SURVEY",12,4,QColor("#edcf92"));
     p.translate(0,77);
     p.setBrush(Qt::NoBrush);

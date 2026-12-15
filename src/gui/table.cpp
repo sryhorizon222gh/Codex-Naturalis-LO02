@@ -563,8 +563,10 @@ bool Table::checkSafety(const QString& dir)
     if(!quickStart || game->phase()!=Phase::Place) return false;
     window()->resize(860,600);
     QApplication::processEvents();
+    if(!snap("first-hand")) return false;
     hand[0]->click();
     flip->click();
+    if(!snap("first-place")) return false;
     view->zoom(1.25,{100,120});
     auto center=view->mapToScene(QPoint(100,120));
     auto transform=view->transform();
@@ -591,6 +593,7 @@ bool Table::checkSafety(const QString& dir)
     if(view->options().empty()) return false;
     place(view->options().front().first);
     if(game->phase()!=Phase::Draw) return false;
+    if(!snap("first-draw")) return false;
     count=game->events().size();
     inspectButton->click();
     sources[3]->click();

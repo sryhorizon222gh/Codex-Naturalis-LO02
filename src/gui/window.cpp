@@ -37,7 +37,7 @@ QPushButton* button(QVBoxLayout* layout, QString text, const char* id)
 
 Window::Window()
 {
-    setWindowTitle("Canopy Transects  ·  V1.2-beta.1");
+    setWindowTitle("Codex Naturalis  ·  V1.2-beta.1");
     resize(1120,720);
     setMinimumSize(860,600);
     setStyleSheet(R"(

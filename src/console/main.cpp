@@ -78,7 +78,7 @@ int main(int argc, char** argv)
         usage(std::cerr);
         return 2;
     } catch (const std::exception& failure) {
-        std::cerr << "Unable to run Canopy Transects: " << failure.what() << '\n';
+        std::cerr << "Unable to run Codex Naturalis: " << failure.what() << '\n';
         return 1;
     }
 }

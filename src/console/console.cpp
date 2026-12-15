@@ -381,7 +381,7 @@ std::optional<std::vector<std::string>> readNames(std::istream& input, std::ostr
 
 int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, RuleConfig rules)
 {
-    output << "Canopy Transects V1.1.4\n1 vs Ranger | 2-4 local players\n";
+    output << "Codex Naturalis V1.2-beta.1\n1 vs Ranger | 2-4 local players\n";
     for (;;) {
         output << (rules.regularRounds ? "Quick (8 rounds + final)" : "Classic (no round cap)")
                << " | Type classic or quick to switch.\n";

@@ -6,7 +6,7 @@ import hashlib
 
 root = Path(__file__).resolve().parent
 build = root / "build-beta1"
-name = "Canopy-Transects-V1.2-beta.1-win64"
+name = "Codex-Naturalis-V1.2-beta.1-win64"
 out = root / "dist" / name
 archive = out.with_name(name + ".zip")
 files = {Path(item): build / item for item in (

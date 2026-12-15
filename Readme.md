@@ -1,10 +1,72 @@
-# Canopy Transects V1.2-beta.1
+# Codex Naturalis
 
-## Windows x64 本地试玩
+一起来拼一片森林吧！你放一张牌，小对手也会行动。游戏结束时，分数多的人赢。
 
-[下载单文件 EXE](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.2-beta.1/Canopy-Transects-V1.2-beta.1-win64.exe) 。双击启动，退出后自动清理临时游戏目录。启动器依赖 Windows .NET Framework 4.5 或以上。需要查看指南和许可时可下载 ZIP。源码构建后先执行 python package.py，再执行 .\portable.ps1 生成 EXE。
+**[下载游戏（Windows 电脑版）](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.2-beta.1/Canopy-Transects-V1.2-beta.1-win64.exe)** · [下载压缩包](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.2-beta.1/Canopy-Transects-V1.2-beta.1-win64.zip)
 
-[试玩 ZIP](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.2-beta.1/Canopy-Transects-V1.2-beta.1-win64.zip) 请完整解压，再双击文件夹内的 `canopy_gui.exe`。也可以下载[单文件 EXE](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.2-beta.1/Canopy-Transects-V1.2-beta.1-win64.exe)。无需配置开发工具。首次建议选「棋盘练习」，参阅[中文快速指南](distribution/快速指南.txt)。
+请大人帮你下载。双击下载好的 EXE，就可以玩了。已发布的试玩版封面还写着英文旧名 Canopy Transects，按钮和玩法一样。
+
+## 先来玩一回合
+
+找到大蝴蝶。点它右边第一个绿色按钮 **「棋盘练习」**。电脑会帮你摆好第一张牌。
+
+![蝴蝶右边第一个绿色按钮是棋盘练习](shots100/home-small.png)
+
+### ① 点下面的一张牌
+
+中间的牌是你的家。下面一排有三张牌，都是你的。先点**左下角第一张**，再点 **「翻面 F」**，看看它的背面。
+
+![下面三张牌里，最左边的是第一张](shots100/first-hand.png)
+
+### ② 找到 ＋，点一下
+
+看，家旁边多了几个虚线框！每个框里都有一个 **＋**。选一个你喜欢的，点一下。新牌就接到家旁边啦。
+
+图里我们选了左上方的 **＋**。你的牌可能长得不一样，跟着自己的 **＋** 就好。
+
+![虚线框里有加号，点一个就能放牌](shots100/first-place.png)
+
+### ③ 从右边拿一张牌
+
+看右边，哪张牌戴上了金色的小边框？挑一张，点一下。它就跑到你手里啦！
+
+![新牌已经放在左上方，右边四张可以拿的牌都有金色边框](shots100/first-draw.png)
+
+**你已经玩完第一回合了！** 等小对手玩好，再来一次。
+
+> 点下面的牌 → 点一个 ＋ → 点右边的牌
+
+## 怎样拿到更多分？
+
+- **找数字。** 把鼠标放在 ＋ 上，先别点。下面写着「预计 +2 分」，就说明放在这里能拿 2 分。
+- **找图案。** 点右边的「目标进度」。如果你看到「蕨叶 × 1、雨水 × 1」，就找一片叶子和一滴雨水。两样都露在外面，就凑成一组了。被别的牌盖住的那滴就看不见了，也不算了。
+- **看谁赢。** 游戏结束时，电脑会把你放牌拿的分和完成目标拿的分加起来。比如你拿了 3 分，目标又送你 2 分，一共就是 5 分！
+
+## 咦，怎么放不下？
+
+| 你看到了什么？ | 试试这样做 |
+| --- | --- |
+| 没找到 ＋ | 点「适应全局」。还没有就点「翻面 F」，或换一张牌。 |
+| 出现「资源不足」 | 牌上要的图案还没凑够。先用背面试试。 |
+| 出现「休整」 | 这次没有牌能放，点「休整」就好。 |
+| 牌太小，看不清 | 点上面的「看牌」，慢慢看。点「返回对局」回来。 |
+| 点错手牌了 | 还没点 ＋ 时，点鼠标右键就能取消。 |
+
+## 想和朋友一起玩？
+
+回到主菜单，选 **「同机多人」**。两到四个人可以轮流用一台电脑。
+
+1. 填好名字，点「生成开局预览」，再点「开始对局」。
+2. 屏幕上写着谁的名字，就把鼠标交给谁。其他小朋友先别偷看哦！
+3. 轮到你时，上面两张选一张当家，下面两张选一张当秘密任务。点「确认营地与秘密目标」。
+4. 大家都选好后，按屏幕提示轮流玩。玩完想再玩，就点「再来一局」。
+
+---
+
+[中文快速指南](distribution/快速指南.txt) · [版本记录](update.md) · [全部下载](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases)
+
+<details>
+<summary>给大人和开发者看的说明 · 详细规则、快捷键和编译方法</summary>
 
 ## V1.2-beta.1 图形界面
 
@@ -66,7 +128,13 @@ Windows 构建后自动复制核心运行库和 qwindows 平台插件。gui_navi
 
 本机已从独立目录解压验证。尚未在另一台电脑或全新 Windows 系统测试。[版本说明](update.md) 记录测试范围与限制。
 
-### V1.1.4 核心与控制台说明
+
+生成 ZIP 后在 Windows PowerShell 执行 `.\portable.ps1` 可生成单文件 EXE。启动器需要 .NET Framework 4.5 或更高版本，退出时清理临时目录。
+
+</details>
+
+<details>
+<summary>控制台玩法、局域网联机、平衡测试与历史开发记录</summary>
 
 ## V1.1.4 平衡性测试
 
@@ -145,7 +213,7 @@ ctest --test-dir build-beta1 --output-on-failure
 默认经典模式。输入 quick 后回车切换到快速模式，输入 classic 可切回。也可以在启动命令末尾添加 --quick。选择模式后输入人数，返回菜单时会保留当前选择。输入 l 1 f 可在放牌阶段查看第一张手牌正面的合法坐标、各落点即时分和覆盖角数。启动后会看到以下菜单。每条指令输入完都按 Enter。
 
 ```text
-Canopy Transects V1.1.4
+Codex Naturalis V1.2-beta.1
 1 vs Ranger | 2-4 local players
 Classic (no round cap) | Type classic or quick to switch.
 Deck: Original 86 | Type atlas or original to switch.
@@ -397,7 +465,7 @@ Ranger 第一次取 Rain Survey 得 3 分，之后若取 Rain Field 得 1 分。
 
 ## 项目现状与优化规划
 
-当前版本为 `1.1.4`，程序名为 **Canopy Transects**。这是一个能从菜单运行到结算的 C++17 控制台原型。V1.1 新增了 Windows 局域网联机，玩法、数据和验证记录见 [更新说明](update.md)。工程按《LO02 Codex Naturalis 项目构建方案》的模块职责组织，牌组、计分参数、目标和 Ranger 自动对手采用原创设计。Tybor 已适配 Atlas，官方牌表与课程规则逐项验收仍待核对。
+以下记录回顾 V1.1.4 的开发进度。这是一个能从菜单运行到结算的 C++17 控制台原型。V1.1 新增了 Windows 局域网联机，玩法、数据和验证记录见 [更新说明](update.md)。工程按《LO02 Codex Naturalis 项目构建方案》的模块职责组织，牌组、计分参数、目标和 Ranger 自动对手采用原创设计。Tybor 已适配 Atlas，官方牌表与课程规则逐项验收仍待核对。
 
 ### 已构建的内容
 
@@ -572,3 +640,4 @@ OpenSpiel 的 `LegalActions`、`ValidateActionStruct` 和 `ApplyActionStruct` �
 | [Catch2](https://github.com/catchorg/Catch2) | 可选测试框架，Boost Software License 1.0。需要测试自动注册时查阅仓库的 CMake integration 文档。 |
 | [nlohmann/json](https://github.com/nlohmann/json) | 可选 JSON 解析库，MIT。需要外置牌表时使用其解析功能，并在项目自身校验 ID、卡种和规则参数。 |
 
+</details>

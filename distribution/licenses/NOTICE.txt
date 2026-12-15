@@ -1,4 +1,4 @@
-Canopy Transects V1.2-beta.1 | Windows x64
+Codex Naturalis V1.2-beta.1 | Windows x64
 
 This application dynamically links unmodified Qt 6.8.3 libraries
 (Qt6Core, Qt6Gui, Qt6Widgets and the qwindows platform plugin).

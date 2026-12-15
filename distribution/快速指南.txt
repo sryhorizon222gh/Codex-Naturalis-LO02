@@ -1,4 +1,4 @@
-Canopy Transects   |   林间调查手册   |   V1.2-beta.1
+Codex Naturalis   |   林间调查手册   |   V1.2-beta.1
 Windows x64 本地试玩版
 
 解压整个文件夹，双击 canopy_gui.exe。保留同目录 DLL 和 platforms 文件夹。
