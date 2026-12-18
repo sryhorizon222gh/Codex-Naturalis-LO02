@@ -13,7 +13,7 @@ void collect(Rival& rival, const Card& card)
     rival.drafted.push_back(card.id);
 }
 
-// Atlas uses mixed habitat goals. A listed habitat or object qualifies;
+// A listed kingdom or object qualifies;
 // spatial goals use the anchor habitat of the pattern.
 bool matches(const Card& card, const Goal& goal)
 {
@@ -57,17 +57,16 @@ std::optional<TyborMove> takeColumn(const Catalog& catalog, Market& market, Riva
     if (const auto id = market.visible(survey)) {
         const auto& card = catalog.at(*id);
         const auto& face = card.face(Side::Front);
-        const auto resources = [&](Symbol h) {
-            return rival.habitatVisits.at(static_cast<std::size_t>(h));
-        };
-        if (resources(card.habitat) >= face.nativeNeeded &&
-            resources(nextHabitat(card.habitat)) >= face.nextNeeded) {
+        bool affordable = true;
+        for (std::size_t i = 0; i < face.cost.size(); ++i)
+            affordable &= rival.habitatVisits[i] >= face.cost[i];
+        if (affordable) {
             reason = Decision::Score;
             points = face.points;
         } else if (face.points == 5) {
             reason = Decision::Five;
         } else if (std::any_of(objectives.begin(), objectives.end(), [&](auto goal) {
-            return matches(card, goals(true, true).at(goal));
+            return matches(card, baseGoals().at(goal));
         })) {
             reason = Decision::Objective;
         } else if (!market.visible(field)) {

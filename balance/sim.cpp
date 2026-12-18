@@ -59,14 +59,12 @@ double value(const Game& game, int policy, CardId id, Side side, Coord pos, cons
 
 struct Move { CardId id; Side side; Coord pos; int points; Counts after; };
 
-void simulate(std::ostream& out, int index, unsigned seed, bool atlas, bool quick,
-              int opponent, const std::string& lineup)
+void simulate(std::ostream& out, int index, unsigned seed, int opponent, const std::string& lineup)
 {
     const int n = static_cast<int>(lineup.size());
     require(n >= 1 && n <= 4 && lineup.find_first_not_of("012345") == std::string::npos);
-    auto rules = quick ? RuleConfig::quick() : RuleConfig::classic();
-    rules.atlas = atlas;
-    rules.opponent = static_cast<Opponent>(opponent);
+    require(opponent >= 0 && opponent <= 2);
+    const auto rules = RuleConfig::foundation(static_cast<Opponent>(opponent));
     Game g(std::vector<std::string>(n, "bot"), seed, rules);
     std::mt19937 rng(seed ^ 0xb73a29u);
     auto pick = [&](int k) { return std::uniform_int_distribution<int>(0,k-1)(rng); };
@@ -119,7 +117,7 @@ void simulate(std::ostream& out, int index, unsigned seed, bool atlas, bool quic
         require(played[i].size()+rests[i] == static_cast<unsigned>(g.round()));
         require(player.immediate == row.immediate && row.goals.size() == 3);
         const bool won = std::count(result.winners.begin(), result.winners.end(), i);
-        out << index << ',' << seed << ',' << atlas << ',' << quick << ',' << opponent << ','
+        out << index << ',' << seed << ',' << opponent << ','
             << lineup << ',' << i << ',' << (i+n-first)%n << ',' << lineup[i] << ',' << g.round()
             << ',' << static_cast<int>(g.endReason().value()) << ',' << row.immediate << ','
             << row.goalPoints() << ',' << (won ? 1.0/result.winners.size() : 0) << ','
@@ -141,17 +139,17 @@ int main(int argc, char** argv)
         if (argc == 2 && std::string(argv[1]) == "--check") {
             std::ostringstream a,b;
             for (auto* s : {&a,&b}) {
-                simulate(*s,1,42,true,false,2,"4");
-                simulate(*s,2,128,false,true,0,"0123");
+                simulate(*s,1,42,1,"4");
+                simulate(*s,2,128,1,"0123");
             }
             require(!a.str().empty() && a.str()==b.str());
             return 0;
         }
         unsigned seed;
-        int atlas,quick,opponent;
+        int opponent;
         std::string lineup;
-        while (std::cin >> index >> seed >> atlas >> quick >> opponent >> lineup)
-            simulate(std::cout,index,seed,atlas,quick,opponent,lineup);
+        while (std::cin >> index >> seed >> opponent >> lineup)
+            simulate(std::cout,index,seed,opponent,lineup);
         require(std::cin.eof() && index >= 0);
     } catch (const std::exception& e) {
         std::cerr << "Game " << index << ": " << e.what() << '\n';

@@ -4,26 +4,20 @@
 
 namespace canopy {
 
-enum class Opponent { Ranger, Easy, Standard, Hard };
+enum class Opponent { Easy, Standard, Hard };
 
 struct RuleConfig {
-    std::optional<int> regularRounds = std::nullopt;
     int triggerScore = 20;
     bool drawOnFinalRound = true;
+    Opponent opponent = Opponent::Standard;
 
-    bool atlas = false;
-    Opponent opponent = Opponent::Ranger;
-
-    int scoreTarget(bool solo) const {
-        return !solo && atlas && regularRounds == 8 && triggerScore == 20 ? 12 : triggerScore;
+    static RuleConfig foundation(Opponent opponent = Opponent::Standard) {
+        RuleConfig r;
+        r.opponent = opponent;
+        return r;
     }
 
-    static RuleConfig tybor(Opponent level) {
-        RuleConfig result;
-        result.atlas = true;
-        result.opponent = level;
-        return result;
-    }
+    int scoreTarget() const { return triggerScore; }
 
     static constexpr int openingFields = 2;
     static constexpr int openingSurveys = 1;
@@ -32,7 +26,6 @@ struct RuleConfig {
     static constexpr int offeredGoalCount = 2;
 
     static RuleConfig classic() { return {}; }
-    static RuleConfig quick() { return {8, 20, false}; }
 };
 
 }  // namespace canopy

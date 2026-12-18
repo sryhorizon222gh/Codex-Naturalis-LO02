@@ -5,9 +5,11 @@
 
 class BoardView final : public QGraphicsView {
 public:
+    struct Tile { canopy::Coord where; canopy::CardId card; canopy::Side side; };
     using Options = std::vector<std::pair<canopy::Coord,canopy::Placement>>;
     BoardView();
-    void load(const canopy::Game& game, std::size_t seat, bool reset);
+    void load(const canopy::Game& game, std::size_t seat, bool reset, bool animateNewest = false);
+    void loadTiles(const canopy::Catalog& catalog, const std::vector<Tile>& tiles, bool reset, bool animateNewest = false);
     void select(const canopy::Card* card, canopy::Side face, Options choices);
     void fit();
     void zoom(double factor, QPoint anchor);

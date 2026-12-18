@@ -23,11 +23,10 @@ inline constexpr std::array<Coord, 4> corners{{{-1, -1}, {1, -1}, {1, 1}, {-1, 1
 enum class Symbol { Fern, Rain, Clay, Wind, Track, Sketch, Call, Blank, Closed };
 enum class Kind { Base, Field, Survey };
 enum class Side { Front, Back };
-enum class Bonus { None, HabitatVariety, Evidence, Corners };
+enum class Bonus { None, Evidence, Corners };
 using Counts = std::array<int, 7>;
 
 int count(const Counts& counts, Symbol symbol);
-const char* symbolName(Symbol symbol);
 
 struct Face {
     std::array<Symbol, 4> ports;
@@ -35,8 +34,9 @@ struct Face {
     int points = 0;
     Bonus bonus = Bonus::None;
     Symbol evidence = Symbol::Blank;
-    int nativeNeeded = 0;
-    int nextNeeded = 0;
+    std::array<Symbol,2> extra{Symbol::Blank,Symbol::Blank};
+    std::array<int,4> cost{};
+    std::array<Symbol,3> centers() const { return {center,extra[0],extra[1]}; }
 };
 
 struct Card {
@@ -59,7 +59,7 @@ private:
     std::vector<Card> cards_;
 };
 
-Symbol nextHabitat(Symbol habitat);
-Catalog makeCatalog(bool atlas = false, bool solo = false);
+Catalog baseCatalog();
+const char* baseName(Symbol);
 
 }  // namespace canopy

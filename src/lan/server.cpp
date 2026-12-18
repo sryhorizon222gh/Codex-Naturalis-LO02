@@ -118,7 +118,7 @@ Json publicState(const Game& game, int revision)
         market.push_back(std::move(slot));
     }
     Json state{{"type", "state"}, {"revision", revision}, {"round", game.round()},
-               {"scoreTarget", game.rules().scoreTarget(false)}, {"atlas", game.rules().atlas}, {"mode", game.rules().regularRounds ? "quick" : "classic"},
+               {"scoreTarget", game.rules().scoreTarget()}, {"deck", "base"}, {"mode", "classic"},
                {"drawOnFinalRound", game.rules().drawOnFinalRound},
                {"actor", game.phase() == Phase::Finished ? Json(nullptr) : Json(game.actor())},
                {"phase", phases.at(static_cast<std::size_t>(game.phase()))},
@@ -135,8 +135,8 @@ Json publicState(const Game& game, int revision)
             rows.push_back({{"name", row.name}, {"immediate", row.immediate},
                             {"goals", std::move(goals)}, {"total", row.total()}});
         }
-        constexpr std::array<const char*, 4> reasons{
-            "round limit reached", "score target reached", "both decks emptied", "no legal moves for a full round"
+        constexpr std::array<const char*, 3> reasons{
+            "score target reached", "both decks emptied", "no legal moves for a full round"
         };
         state["result"] = {{"rows", std::move(rows)}, {"winners", result->winners},
                            {"endReason", reasons.at(static_cast<std::size_t>(*game.endReason()))}};
@@ -196,7 +196,7 @@ void Room::sendLobby()
     }
     for (std::size_t seat = 0; seat < seats_.size(); ++seat) {
         seats_[seat]->send({{"type", "lobby"}, {"seat", seat}, {"host", seat == 0},
-                           {"scoreTarget", rules_.scoreTarget(false)}, {"atlas", rules_.atlas}, {"mode", rules_.regularRounds ? "quick" : "classic"}, {"target", target_}, {"players", names}});
+                           {"scoreTarget", rules_.scoreTarget()}, {"deck", "base"}, {"mode", "classic"}, {"target", target_}, {"players", names}});
     }
 }
 
@@ -235,21 +235,24 @@ bool Room::removeDisconnected()
 void Room::serve(const Socket& listener)
 {
     while (!finished()) {
-        fd_set readable;
-        FD_ZERO(&readable);
-        FD_SET(listener.get(), &readable);
+        std::vector<NativeSocket> watched;
+        watched.reserve(1 + peers_.size());
+        watched.push_back(listener.get());
         for (const auto& peer : peers_) {
-            FD_SET(peer.socket.get(), &readable);
+            watched.push_back(peer.socket.get());
         }
-        timeval tick{1, 0};
-        if (select(0, &readable, nullptr, nullptr, &tick) == SOCKET_ERROR) {
+        std::vector<NativeSocket> ready;
+        if (!selectReadable(watched, 1000, ready)) {
             throw std::runtime_error("Could not wait for TCP events.");
         }
+        auto isReady = [&](NativeSocket s) {
+            return std::find(ready.begin(), ready.end(), s) != ready.end();
+        };
         for (auto& peer : peers_) {
             if (peer.disconnected || finished()) {
                 continue;
             }
-            if (FD_ISSET(peer.socket.get(), &readable)) {
+            if (isReady(peer.socket.get())) {
                 receive(peer);
             }
             if (peer.name.empty() && Clock::now() - peer.acceptedAt >= std::chrono::seconds(60)) {
@@ -260,7 +263,7 @@ void Room::serve(const Socket& listener)
         if (finished() || !removeDisconnected()) {
             return;
         }
-        if (FD_ISSET(listener.get(), &readable)) {
+        if (isReady(listener.get())) {
             auto socket = acceptTcp(listener);
             if (peers_.size() < 12) {
                 peers_.emplace_back(std::move(socket));

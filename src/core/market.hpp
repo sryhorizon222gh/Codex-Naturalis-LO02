@@ -30,6 +30,7 @@ public:
     bool canDraw(Source source) const;
     bool canDraw() const;
     bool decksEmpty() const;
+    std::optional<Symbol> topKingdom(const Catalog&,Kind) const;
     std::size_t deckSize(Kind kind) const;
     std::optional<CardId> visible(Source source) const;
     std::optional<CardId> draw(Source source);
@@ -44,12 +45,8 @@ private:
 
 struct Rival {
     int points = 0;
-    int diversityPoints = 0;
     std::array<int, 4> habitatVisits{};
     std::vector<CardId> drafted;
 };
-
-std::optional<Source> chooseRivalDraw(const Catalog& catalog, const Market& market,
-                                      const Rival& rival);
 
 }  // namespace canopy

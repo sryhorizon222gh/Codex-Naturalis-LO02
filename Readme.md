@@ -1,10 +1,19 @@
 # Codex Naturalis
 
-一起来拼一片森林吧！你放一张牌，小对手也会行动。游戏结束时，分数多的人赢。
+一起来拼一片森林吧！你放一张牌，小对手或联机朋友也会行动。游戏结束时，分数多的人赢。
 
-**[下载游戏（Windows 电脑版）](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.2-beta.1/Canopy-Transects-V1.2-beta.1-win64.exe)** · [下载压缩包](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/download/v1.2-beta.1/Canopy-Transects-V1.2-beta.1-win64.zip)
+**[下载游戏（Windows 电脑版 V2.0）](dist/Codex-Naturalis-V2.0-win64.exe)** · [下载绿色压缩包](dist/Codex-Naturalis-V2.0-win64.zip) · [V2.0 更新说明](update.md)
 
-请大人帮你下载。双击下载好的 EXE，就可以玩了。已发布的试玩版封面还写着英文旧名 Canopy Transects，按钮和玩法一样。
+- **V2.0 新特性**：完整接入官方原版卡面/卡背/0–29 实体计分轨与 5 色棋子、木质桌布、翻牌/抖动/跳棋/彩带动效、可滑出公共牌区（`T`）、2–4 人全桌俯瞰（`M`）、手牌折叠（`H`）、设置面板（缩放与动画速度）、跨平台多房间 **GUI 联机大厅**（内置开服、一键复制 IP、断线重连、局内聊天），以及 **2D 彩色块状字符控制台**（`--base`、`--style color|unicode|ascii`、`--hub` / `--hub-join`）。
+- 详细规则核对见 [玩法差异与验收](玩法差异与验收.md)；课程提交前可运行 `python tools/export_course_zip.py --output Projet/Codex-Naturalis-V2.0` 生成不含二进制与 SDK 的干净源码目录。
+
+## 先选玩法
+
+- 第一次玩点「棋盘练习」，电脑替你选起始牌背面和第一张秘密目标，对手是标准 Tybor。
+- 正式单人默认基础 Tybor，同机多人默认基础 102。先选起始牌的一面，锁定后才会看到手牌和目标。植物、动物、真菌、昆虫是四个王国。羽毛笔、墨水瓶和手稿是三种物品。
+- 基础局只检查旧牌角能不能被盖。放黄金牌前先数资源，盖掉后可以少于门槛。按角得分的牌盖两个角拿 4 分。按物品得分的牌放下后数，算上它自己。
+- 基础局暗抽只显示牌背王国。斜线和折形要按图摆，不能反过来。起始牌不算图案中的一张。
+- Original、Atlas、快速局和 Ranger 保留为扩展。控制台输入 base 后选人数，1 人使用标准 Tybor。局域网沿用旧扩展协议。
 
 ## 先来玩一回合
 
@@ -68,12 +77,12 @@
 <details>
 <summary>给大人和开发者看的说明 · 详细规则、快捷键和编译方法</summary>
 
-## V1.2-beta.1 图形界面
+## V1.2-beta.2 图形界面
 
-从源码构建后双击 `build-beta1\canopy_gui.exe`。请保留同目录的 Qt 和 MinGW DLL 以及 platforms 子目录。联机和模拟仍由 `canopy_transects.exe` 与 `canopy_balance.exe` 提供。
+从源码构建后双击 `build-beta2\canopy_gui.exe`。请保留同目录的 Qt 和 MinGW DLL 以及 platforms 子目录。联机和模拟仍由 `canopy_transects.exe` 与 `canopy_balance.exe` 提供。
 
-- 单人可选 Ranger 或三档 Tybor，Tybor 固定使用 Atlas 经典局。同机多人可选 2～4 人、两套牌组与两种节奏。
-- 姓名留空使用默认名，同局重名会收到提示。开局预览调用 V1.1.4 规则核心生成营地和公共目标，重新发牌会换用新种子。点击「开始对局」沿用预览中的同一局。
+- 单人可选 Ranger 或三档 Tybor，Tybor 分为基础和 Atlas 两套。同机多人可选 2～4 人、三套牌组，扩展可选两种节奏。
+- 姓名留空使用默认名，同局重名会收到提示。开局预览沿用同一个游戏实例，基础局锁定起始面前不展示目标，重新发牌会换用新种子。点击「开始对局」沿用预览中的同一局。
 - Esc 返回，F11 切换全屏。默认 1120 × 720，最小 860 × 600（逻辑像素）。
 - 图形版支持本地完整对局，未提供联机大厅。下文的命令行玩法针对控制台版本。
 
@@ -81,7 +90,7 @@
 
 选择「单人游戏」或「同机多人」，配置规则后生成开局预览，点击「开始对局」。查看起始手牌，选择营地正面或背面，再从两张秘密目标中保留一张，两项选完才能确认。按 Esc 暂停后可以继续选择。同机玩家按座位依次确认，全部确认后交给规则核心选定的先手。
 
-「棋盘练习」保留为快捷入口，直接进入单人 Ranger 经典局，自动选营地背面和第一张秘密目标。
+「棋盘练习」保留为快捷入口，直接进入基础 Tybor 标准局，自动选营地背面和第一张秘密目标。
 
 1. 点击底部手牌，按 F 或点「翻面」。金色虚线框表示当前牌面的合法位置。悬停可查看预计得分、覆盖角数与资源变化，橙色圆圈标记被覆盖的角。
 2. 点击落点中央确认放牌。确认前可在棋盘上右键取消，或再点一次选中的手牌。按住左键拖动平移，滚轮缩放，空格适应全局。
@@ -98,33 +107,33 @@
 - 终局展示获胜者、结束原因、每位玩家的即时分、逐项目标组数与得分及总分。多人总分相同时先比较目标分，仍相同则并列。对战 Ranger 平分则并列，对战 Tybor 平分则 Tybor 获胜。
 - [流程界面](src/gui/flow.cpp) 使用底层规则提供的开局、目标计算、公开事件和终局结果。
 
-[棋盘](src/gui/boardview.cpp) 按出牌顺序叠放，使用规则核心的合法位置与预览结果。[对局界面](src/gui/table.cpp) 调用原有放牌、补牌、对手及结算流程。gui_board 使用固定种子测试 Ranger、标准 Tybor、双人及四人同机局。从项目根目录运行 `.\build-beta1\canopy_gui.exe --board build-beta1` 可导出开局、棋盘、补牌、排行、目标与结算截图。
+[棋盘](src/gui/boardview.cpp) 按出牌顺序叠放，使用规则核心的合法位置与预览结果。[对局界面](src/gui/table.cpp) 调用原有放牌、补牌、对手及结算流程。gui_board 使用固定种子测试 Ranger、标准 Tybor、双人及四人同机局。从项目根目录运行 `.\build-beta2\canopy_gui.exe --board build-beta2` 可导出开局、棋盘、补牌、排行、目标与结算截图。
 
 ### 卡牌图鉴
 
-从主菜单进入「卡牌图鉴」。左侧选择 Original 86 或 Atlas 102、多人或单人规则，以及营地、野外牌、调查牌或目标牌。点选牌名后可用左右方向键切换，F 翻面，Esc 返回。图鉴不影响开局配置，也不会读取玩家手牌。
+从主菜单进入「卡牌图鉴」。左侧选择基础 102、Original 86 或 Atlas 102、多人或单人规则，以及营地、野外牌、调查牌或目标牌。点选牌名后可用左右方向键切换，F 翻面，Esc 返回。图鉴不影响开局配置，也不会读取玩家手牌。
 
 - 卡角按左上、右上、右下、左下排列。圆圈表示可覆盖的空角，叉号表示封闭角。卡面上方显示即时分与奖励，下方显示资源条件。图标与中文说明对应。卡名在图鉴背面保留，方便查阅。
 - 数量目标列出每组所需符号。位置目标按编号分别展示各个可行方向。切换规则时保留当前卡牌，便于比较 Summit 门槛和目标分值。
 - [卡面绘制](src/gui/cardart.cpp) 使用 Qt 矢量图形动态生成四种生境风景、角标与图案，同类牌共享美术模板。[图鉴页面](src/gui/gallery.cpp) 读取规则核心的牌表和目标。
-- gui_cards 遍历两套牌组、两种规则下的 648 个普通牌面与 52 个目标视图，检查列表数量、目标引用、翻面差异和切换行为。可执行 `canopy_gui.exe --cards build-beta1` 导出代表性样张。该测试不逐像素验证所有图标的语义。
+- gui_cards 遍历两套牌组、两种规则下的 648 个普通牌面与 52 个目标视图，检查列表数量、目标引用、翻面差异和切换行为。可执行 `canopy_gui.exe --cards build-beta2` 导出代表性样张。该测试不逐像素验证所有图标的语义。
 
 ### 从源码构建 GUI
 
 本机使用 Qt 6.8.3 MinGW 64 位 qtbase、GCC 15.2、Ninja。Qt SDK 位于此副本的 build-sdk，未写入系统 PATH。其他机器请安装对应的 Qt 6 Widgets 开发包并通过 CMAKE_PREFIX_PATH 指定 Qt 前缀，使用匹配的编译器。本地 build-sdk 不随源码提交。仅构建控制台和模拟器时追加 `-DCANOPY_GUI=OFF`，无需 Qt。
 
 ~~~powershell
-cmake -S . -B build-beta1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-beta1 -j 6
-ctest --test-dir build-beta1 --output-on-failure
-.\build-beta1\canopy_gui.exe
+cmake -S . -B build-beta2 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-beta2 -j 6
+ctest --test-dir build-beta2 --output-on-failure
+.\build-beta2\canopy_gui.exe
 ~~~
 
-Windows 构建后自动复制核心运行库和 qwindows 平台插件。gui_navigation 测试使用隐藏窗口，覆盖页面切换、独立 Tybor 设置、中文姓名、重名、四人快速局门槛及重新发牌。可通过 `canopy_gui.exe --check build-beta1` 将导航视图保存到已存在的 build-beta1 目录。新增 `gui_safety` 可通过 `--safety build-beta1` 导出看牌、指南、交接等视图。四种截图参数均需等待 GUI 进程结束并核对退出码。
+Windows 构建后自动复制核心运行库和 qwindows 平台插件。gui_navigation 测试使用隐藏窗口，覆盖页面切换、独立 Tybor 设置、中文姓名、重名、四人快速局门槛及重新发牌。可通过 `canopy_gui.exe --check build-beta2` 将导航视图保存到已存在的 build-beta2 目录。新增 `gui_safety` 可通过 `--safety build-beta2` 导出看牌、指南、交接等视图。四种截图参数均需等待 GUI 进程结束并核对退出码。
 
 ### 打包与验证
 
-在项目根目录执行 `python package.py`。脚本从 `build-beta1` 复制 Release GUI、Qt 和 MinGW 运行库及 qwindows 插件，附上 `distribution` 内的指南与许可，在 `dist` 生成目录、ZIP 和 SHA-256 校验文件。更换 Qt 或编译器版本时需同步核对依赖及许可。游戏图形由 Qt 运行时绘制。
+在项目根目录执行 `python package.py`。脚本从 `build-beta2` 复制 Release GUI、Qt 和 MinGW 运行库及 qwindows 插件，附上 `distribution` 内的指南与许可，在 `dist` 生成目录、ZIP 和 SHA-256 校验文件。更换 Qt 或编译器版本时需同步核对依赖及许可。游戏图形由 Qt 运行时绘制。
 
 本机已从独立目录解压验证。尚未在另一台电脑或全新 Windows 系统测试。[版本说明](update.md) 记录测试范围与限制。
 
@@ -146,7 +155,7 @@ Windows 构建后自动复制核心运行库和 qwindows 平台插件。gui_navi
 
 ### 开始 V1.1.4
 
-打开本目录下的 `build-beta1\canopy_transects.exe`。如果只有源码，先按下方[玩法指南](#玩法指南)编译。每条指令输入后按 Enter。
+打开本目录下的 `build-beta2\canopy_transects.exe`。如果只有源码，先按下方[玩法指南](#玩法指南)编译。每条指令输入后按 Enter。
 
 | 人数菜单输入 | 效果 |
 |---|---|
@@ -157,7 +166,7 @@ Windows 构建后自动复制核心运行库和 qwindows 平台插件。gui_navi
 | `atlas` / `original` | 切换到原创 102 张或原有 86 张牌组，随后输入人数 |
 | `quick` / `classic` | 快速或经典模式，随后输入人数 |
 
-Tybor 固定使用 Atlas 经典局，仅对本局生效。玩家先手，最终必须严格超过对手。对手从公共牌区左、右各取一张，行动原因会显示在牌名后。详细牌组差异、难度和缺牌处理见[更新说明](update.md)。下文中的原有牌组数量、例子与 Ranger 策略仅适用于对应模式。
+Tybor 分为基础和 Atlas 两套，仅对本局生效。玩家先手，最终必须严格超过对手。对手从公共牌区左、右各取一张，行动原因会显示在牌名后。详细牌组差异、难度和缺牌处理见[更新说明](update.md)。下文中的原有牌组数量、例子与 Ranger 策略仅适用于对应模式。
 
 ### 试着走一回合
 
@@ -197,15 +206,15 @@ Tybor 固定使用 Atlas 经典局，仅对本局生效。玩家先手，最终�
 在包含 `CMakeLists.txt` 的项目目录打开 PowerShell。需要 CMake 3.20 或更新版本、Ninja，以及支持 C++17 的编译器。以下命令适用于本项目验证过的 Windows + MinGW 环境，运行前请确认 `g++`、`cmake` 和 `ninja` 可从终端调用。
 
 ```powershell
-cmake -S . -B build-beta1 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build-beta1
-.\build-beta1\canopy_transects.exe
+cmake -S . -B build-beta2 -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build-beta2
+.\build-beta2\canopy_transects.exe
 ```
 
 如需运行规则和控制台用例，构建后执行下列命令。
 
 ```powershell
-ctest --test-dir build-beta1 --output-on-failure
+ctest --test-dir build-beta2 --output-on-failure
 ```
 
 ### 2. 第一回合照着玩
@@ -213,7 +222,7 @@ ctest --test-dir build-beta1 --output-on-failure
 默认经典模式。输入 quick 后回车切换到快速模式，输入 classic 可切回。也可以在启动命令末尾添加 --quick。选择模式后输入人数，返回菜单时会保留当前选择。输入 l 1 f 可在放牌阶段查看第一张手牌正面的合法坐标、各落点即时分和覆盖角数。启动后会看到以下菜单。每条指令输入完都按 Enter。
 
 ```text
-Codex Naturalis V1.2-beta.1
+Codex Naturalis V1.2-beta.2
 1 vs Ranger | 2-4 local players
 Classic (no round cap) | Type classic or quick to switch.
 Deck: Original 86 | Type atlas or original to switch.

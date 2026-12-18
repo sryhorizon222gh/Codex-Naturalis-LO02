@@ -1,9 +1,13 @@
 #include "boardview.hpp"
+#include "assets.hpp"
 #include "cardart.hpp"
+#include "effects.hpp"
 #include <QApplication>
+#include <QHash>
 #include <QGraphicsPixmapItem>
 #include <QMouseEvent>
 #include <QScrollBar>
+#include <QVariantAnimation>
 #include <cmath>
 
 using namespace canopy;
@@ -14,10 +18,14 @@ QRectF bounds(Coord c) { return QRectF(-w/2,-h/2,w,h).translated(BoardView::cent
 
 QPixmap cardImage(const Card& card, Side face)
 {
-    QPixmap pix(600,380);
+    static QHash<int, QPixmap> cache;
+    const int key = (card.id << 1) | (face == Side::Back ? 1 : 0);
+    if (auto it = cache.find(key); it != cache.end()) return it.value();
+    QPixmap pix(600, 380);
     pix.fill(Qt::transparent);
     QPainter painter(&pix);
-    art::drawCard(painter,pix.rect(),card,face);
+    art::drawCard(painter, pix.rect(), card, face);
+    cache.insert(key, pix);
     return pix;
 }
 
@@ -38,21 +46,34 @@ BoardView::BoardView()
 // Corner centers on the 600 x 380 artwork are at (+/-251, +/-141).
 QPointF BoardView::center(Coord c) { return {c.x*200.8,c.y*112.8}; }
 
-void BoardView::load(const Game& game,std::size_t seat,bool reset)
+void BoardView::load(const Game& game,std::size_t seat,bool reset,bool animateNewest)
 {
-    scene()->clear();
-    auto add=[&](Coord c,CardId id,Side side) {
-        auto* item=scene()->addPixmap(cardImage(game.catalog().at(id),side));
-        item->setTransformationMode(Qt::SmoothTransformation);
-        item->setScale(w/600.);
-        item->setPos(bounds(c).topLeft());
-        item->setToolTip(QString::fromStdString(game.catalog().at(id).name));
-    };
+    std::vector<Tile> tiles;
     // Equal-Z scene items paint in insertion order. Map key order loses overlaps.
     for(const auto& event:game.events()) {
-        if(auto e=std::get_if<CampPlaced>(&event);e && e->seat==seat) add({0,0},e->card,e->side);
-        if(auto e=std::get_if<CardPlaced>(&event);e && e->seat==seat) add(e->where,e->card,e->side);
+        if(auto e=std::get_if<CampPlaced>(&event);e && e->seat==seat) tiles.push_back({{0,0},e->card,e->side});
+        if(auto e=std::get_if<CardPlaced>(&event);e && e->seat==seat) tiles.push_back({e->where,e->card,e->side});
     }
+    loadTiles(game.catalog(),tiles,reset,animateNewest && tiles.size()>1);
+}
+
+void BoardView::loadTiles(const Catalog& catalog,const std::vector<Tile>& tiles,bool reset,bool animateNewest)
+{
+    for(auto* a:scene()->findChildren<QVariantAnimation*>(QStringLiteral("popAnim"))) {
+        a->stop();
+        delete a;
+    }
+    scene()->clear();
+    QGraphicsPixmapItem* newest=nullptr;
+    for(const auto& t:tiles) {
+        auto* item=scene()->addPixmap(cardImage(catalog.at(t.card),t.side));
+        item->setTransformationMode(Qt::SmoothTransformation);
+        item->setScale(w/600.);
+        item->setPos(bounds(t.where).topLeft());
+        item->setToolTip(QString::fromStdString(catalog.at(t.card).name));
+        newest=item;
+    }
+    if(animateNewest && newest) ui::popBoardItem(scene(),newest,w/600.);
     if(reset) fit();
 }
 
@@ -95,8 +116,27 @@ void BoardView::zoom(double factor,QPoint anchor)
 
 void BoardView::drawBackground(QPainter* p,const QRectF& area)
 {
-    p->fillRect(area,QColor("#103e37"));
-    p->setPen(QPen(QColor("#387065"),0));
+    const QPixmap bg = art::uiPixmap(QStringLiteral("background.jpg"));
+    if (!bg.isNull()) {
+        p->save();
+        p->resetTransform();
+        const QSize vs = viewport()->size();
+        static QSize cachedSize;
+        static QPixmap cachedBg;
+        if (cachedSize != vs && !vs.isEmpty()) {
+            cachedSize = vs;
+            cachedBg = bg.scaled(vs, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        }
+        if (!cachedBg.isNull()) {
+            p->drawPixmap(QRect(0, 0, vs.width(), vs.height()), cachedBg,
+                          QRect((cachedBg.width() - vs.width()) / 2, (cachedBg.height() - vs.height()) / 2, vs.width(), vs.height()));
+        }
+        p->fillRect(QRect(0, 0, vs.width(), vs.height()), QColor(12, 34, 28, 168));
+        p->restore();
+    } else {
+        p->fillRect(area,QColor("#103e37"));
+    }
+    p->setPen(QPen(QColor(220, 198, 146, 52),0));
     const int gap=transform().m11()<.4?120:30;
     for(int x=int(std::floor(area.left()/gap))*gap;x<area.right();x+=gap)
         for(int y=int(std::floor(area.top()/gap))*gap;y<area.bottom();y+=gap) p->drawPoint(x,y);
@@ -105,8 +145,14 @@ void BoardView::drawBackground(QPainter* p,const QRectF& area)
 void BoardView::drawForeground(QPainter* p,const QRectF&)
 {
     p->save();
+    const QPixmap spot = art::uiPixmap(QStringLiteral("availableSpot.png"));
     for(int i=0;i<int(moves.size());++i) {
         const auto box=bounds(moves[i].first).adjusted(3,3,-3,-3);
+        if (!spot.isNull() && i != hot) {
+            p->setOpacity(0.42);
+            p->drawPixmap(box, spot, spot.rect());
+            p->setOpacity(1.0);
+        }
         p->setPen(QPen(QColor("#efd080"),2,Qt::DashLine));
         p->setBrush(QColor(245,204,98,32));
         p->drawRoundedRect(box,9,9);

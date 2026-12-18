@@ -30,12 +30,12 @@ int ResultRow::total() const
     return immediate + goalPoints();
 }
 
-std::vector<std::size_t> winners(const std::vector<ResultRow>& rows, bool solo)
+std::vector<std::size_t> winners(const std::vector<ResultRow>& rows)
 {
     std::vector<std::size_t> selected;
     std::tuple<int, int> best{};
     for (std::size_t i = 0; i < rows.size(); ++i) {
-        const auto rank = std::make_tuple(rows[i].total(), solo ? 0 : rows[i].goalPoints());
+        const auto rank = std::make_tuple(rows[i].total(), rows[i].goalPoints());
         if (selected.empty() || rank > best) {
             best = rank;
             selected.clear();
@@ -48,7 +48,7 @@ std::vector<std::size_t> winners(const std::vector<ResultRow>& rows, bool solo)
 }
 
 Game::Game(std::vector<std::string> names, std::uint32_t seed, RuleConfig rules)
-    : Game(makeCatalog(rules.atlas, names.size() == 1), names, std::nullopt, seed, rules)
+    : Game(baseCatalog(), names, std::nullopt, seed, rules)
 {
 }
 
@@ -58,15 +58,12 @@ Game::Game(Catalog catalog, std::vector<std::string> names, std::optional<DeckOr
       rival_(names.size() == 1 ? std::optional<Rival>{Rival{}} : std::nullopt),
       market_(catalog_, [&] {
           auto decks = supply ? std::move(*supply) : shuffledSupply(catalog_, seed);
-          if (rules.opponent == Opponent::Ranger) return decks;
-          if (!rival_ || !rules.atlas || rules.regularRounds) {
-              throw std::invalid_argument("Tybor requires a solo classic Atlas game.");
-          }
+          if (!rival_) return decks;
           return prepareTybor(catalog_, std::move(decks), *rival_, rules.opponent);
       }()),
       rules_(rules)
 {
-    if (names.empty() || names.size() > 4 || (rules_.regularRounds && *rules_.regularRounds < 1) || rules_.triggerScore < 1 ||
+    if (names.empty() || names.size() > 4 || rules_.triggerScore < 1 ||
         std::any_of(names.begin(), names.end(), [](const std::string& name) { return name.empty(); })) {
         throw std::invalid_argument("Choose 1 to 4 players, nonempty names and valid limits.");
     }
@@ -98,7 +95,7 @@ Game::Game(Catalog catalog, std::vector<std::string> names, std::optional<DeckOr
         players_.push_back(std::move(player));
     }
     events_.emplace_back(GameStarted{first_, rules_});
-    if (isTybor() && rival_->points) {
+    if (rival_ && rival_->points) {
         events_.emplace_back(PointsEarned{1, rival_->points});
     }
 }
@@ -118,7 +115,7 @@ std::vector<PlayerSummary> Game::scores() const
         summary.push_back({player.name, player.immediate, player.hand.size()});
     }
     if (rival_) {
-        summary.push_back({isTybor() ? "Tybor" : "Ranger", rival_->points, 0});
+        summary.push_back({"Tybor", rival_->points, 0});
     }
     return summary;
 }
@@ -229,6 +226,19 @@ ActionResult Game::rest(std::size_t actor)
     return {};
 }
 
+ActionResult Game::skipOfflineTurn(std::size_t actor)
+{
+    if (actor != actor_ || phase_ == Phase::Finished || phase_ == Phase::Rival) {
+        return rejected("Cannot skip this seat right now.");
+    }
+    if (phase_ == Phase::Setup) {
+        return setup(actor, Side::Back, 0);
+    }
+    events_.emplace_back(PlayerRested{actor});
+    endTurn();
+    return {};
+}
+
 ActionResult Game::playRival()
 {
     if (phase_ != Phase::Rival || !rival_) {
@@ -236,33 +246,14 @@ ActionResult Game::playRival()
     }
 
     ActionResult result;
-    if (isTybor()) {
-        for (const bool right : {false, true}) {
-            const auto move = takeColumn(catalog_, market_, *rival_, publicGoals_, right);
-            if (!move) continue;
-            roundProgress_ = true;
-            events_.emplace_back(CardDrawn{actor_, move->source});
-            events_.emplace_back(*move);
-            result.points += move->points;
-            if (move->points) events_.emplace_back(PointsEarned{actor_, move->points});
-        }
-        endTurn();
-        return result;
-    }
-    result.source = chooseRivalDraw(catalog_, market_, *rival_);
-    if (result.source) {
-        result.card = market_.draw(*result.source);
-        const auto& card = catalog_.at(*result.card);
-        auto& visits = rival_->habitatVisits.at(static_cast<std::size_t>(card.habitat));
-        const int diversity = visits == 0 ? 1 : 0;
-        ++visits;
-        result.points = (card.kind == Kind::Survey ? 2 : 1) + diversity;
-        rival_->drafted.push_back(*result.card);
-        rival_->diversityPoints += diversity;
-        rival_->points += result.points;
+    for (const bool right : {false, true}) {
+        const auto move = takeColumn(catalog_, market_, *rival_, publicGoals_, right);
+        if (!move) continue;
         roundProgress_ = true;
-        events_.emplace_back(CardDrawn{actor_, *result.source});
-        events_.emplace_back(PointsEarned{actor_, result.points});
+        events_.emplace_back(CardDrawn{actor_, move->source});
+        events_.emplace_back(*move);
+        result.points += move->points;
+        if (move->points) events_.emplace_back(PointsEarned{actor_, move->points});
     }
     endTurn();
     return result;
@@ -286,7 +277,7 @@ void Game::endTurn()
 {
     if (stage_ == RoundStage::Regular) {
         const int points = actor_ < players_.size() ? players_[actor_].immediate : rival_->points;
-        if (points >= rules_.scoreTarget(rival_.has_value())) {
+        if (points >= rules_.scoreTarget()) {
             endReason_ = EndReason::ScoreTarget;
         } else if (market_.decksEmpty()) {
             endReason_ = EndReason::EmptyDecks;
@@ -312,11 +303,6 @@ void Game::endTurn()
             return;
         }
         roundProgress_ = false;
-        if (!endReason_ && rules_.regularRounds && round_ >= *rules_.regularRounds) {
-            endReason_ = EndReason::RoundLimit;
-            events_.emplace_back(EndTriggered{*endReason_});
-            stage_ = RoundStage::Closing;
-        }
         ++round_;
         if (stage_ == RoundStage::Closing) {
             stage_ = RoundStage::Final;
@@ -338,17 +324,11 @@ void Game::finish()
         row.goals.push_back(scoreGoal(catalog_, player.board, objectivesTable().at(*player.privateGoal)));
         final.rows.push_back(std::move(row));
     }
-    if (isTybor()) {
+    if (rival_) {
         final.rows.push_back({"Tybor", rival_->points, {}});
-    } else if (rival_) {
-        final.rows.push_back({"Ranger", rival_->points - rival_->diversityPoints,
-                              {{"Habitat diversity", rival_->diversityPoints,
-                                rival_->diversityPoints}}});
-    }
-    if (isTybor()) {
         final.winners = {tyborWinner(final.rows[0].total(), final.rows[1].total())};
     } else {
-        final.winners = winners(final.rows, rival_.has_value());
+        final.winners = winners(final.rows);
     }
     result_ = std::move(final);
     phase_ = Phase::Finished;

@@ -1,4 +1,5 @@
 #include "cardart.hpp"
+#include "assets.hpp"
 #include <QPainterPath>
 #include <QRandomGenerator>
 #include <cmath>
@@ -30,6 +31,16 @@ void mark(QPainter& p,QPointF pt,Symbol s,double scale=1)
     p.drawEllipse(QPoint(),25,25);
     p.setPen(QPen(ivory,2.8,Qt::SolidLine,Qt::RoundCap));
     p.setBrush(ivory);
+    if(s<Symbol::Blank) {
+        if(QPixmap icon=symbolIcon(s); !icon.isNull()) {
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            p.drawPixmap(QRectF(-20,-20,40,40),icon,icon.rect());
+        } else {
+            text(p,{-20,-20,40,40},name(s).left(1),29,ivory);
+        }
+        p.restore();
+        return;
+    }
     QPainterPath path;
     switch(s) {
     case Symbol::Fern:
@@ -196,34 +207,48 @@ void frame(QPainter& p,QColor edge)
 }
 }
 
+QString centers(const Face& f)
+{
+    QStringList values;
+    for(auto s:f.centers()) if(s!=Symbol::Blank) values<<name(s);
+    return values.isEmpty()?QString("无"):values.join("、");
+}
+
 QString name(Symbol s)
 {
-    static const QStringList words{"蕨叶","雨水","岩土","风","足迹","素描","鸣声","空角","封闭"};
-    return words.at(int(s));
+    static const QStringList kingdoms{"植物","动物","真菌","昆虫","羽毛笔","墨水瓶","手稿","空角","封闭"};
+    return kingdoms.at(int(s));
 }
 
 QString reward(const Face& f)
 {
-    QString s=QString("%1 分").arg(f.points);
-    switch(f.bonus) {
-    case Bonus::Evidence: return s+" + 每个"+name(f.evidence)+" 1 分（最多加 3 分）";
-    case Bonus::HabitatVariety: return s+" + 每种相邻生境 1 分";
-    case Bonus::Corners: return s+" + 每覆盖一角 1 分";
-    default: return s;
-    }
+    if(f.bonus==Bonus::Corners) return "每覆盖一角 2 分";
+    if(f.bonus==Bonus::Evidence) return "每个"+name(f.evidence)+" 1 分";
+    return QString("%1 分").arg(f.points);
 }
 
-QString needs(const Card& card,const Face& f)
+QString needs(const Card&,const Face& f)
 {
-    if(!f.nativeNeeded && !f.nextNeeded) return "无资源门槛";
-    auto s=QString("需要 %1 × %2").arg(name(card.habitat)).arg(f.nativeNeeded);
-    if(f.nextNeeded) s+=QString("    %1 × %2").arg(name(nextHabitat(card.habitat))).arg(f.nextNeeded);
-    return s;
+    QStringList costs;
+    for(int i=0;i<4;++i) if(f.cost[i]) costs<<name(Symbol(i))+" × "+QString::number(f.cost[i]);
+    return costs.empty()?QString("无资源门槛"):"需要 "+costs.join("    ");
 }
 
 void drawCard(QPainter& p,QRectF rect,const Card& card,Side side,std::bitset<4> covered)
 {
     begin(p,rect);
+    if(QPixmap pix=cardPixmap(card,side); !pix.isNull()) {
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawPixmap(QRectF(0,0,600,380),pix,pix.rect());
+        for(std::size_t i=0;i<4;++i) {
+            if(!covered.test(i)) continue;
+            const QPointF point(300+corners[i].x*251,190+corners[i].y*141);
+            p.setPen(Qt::NoPen); p.setBrush(QColor(22,58,53,220)); p.drawEllipse(point,33,33);
+            text(p,QRectF(point.x()-31,point.y()-15,62,30),"覆盖",17,ivory);
+        }
+        p.restore();
+        return;
+    }
     const auto& f=card.face(side);
     const bool back=side==Side::Back;
     landscape(p,int(card.habitat),back?int(card.habitat):card.id);
@@ -233,7 +258,11 @@ void drawCard(QPainter& p,QRectF rect,const Card& card,Side side,std::bitset<4> 
     p.setPen(QPen(edge,1.5)); p.setBrush(ink);
     p.drawRoundedRect(QRectF(106,14,388,46),18,18);
     text(p,{115,15,370,42},reward(f),21,ivory);
-    if(f.center!=Symbol::Blank) mark(p,{300,184},f.center,back?2.05:1.48);
+    int n=0;
+    for(auto s:f.centers()) if(s!=Symbol::Blank) ++n;
+    int j=0;
+    for(auto s:f.centers()) if(s!=Symbol::Blank)
+        mark(p,{300.+(2*j++-n+1)*45,184},s,back?2.05:1.48);
     text(p,{90,301,420,34},QString::fromStdString(card.name),26,ivory,true);
     text(p,{90,335,420,28},needs(card,f),18,gold);
     for(std::size_t i=0;i<4;++i) {
@@ -249,6 +278,12 @@ void drawCard(QPainter& p,QRectF rect,const Card& card,Side side,std::bitset<4> 
 void drawGoal(QPainter& p,QRectF rect,const Goal& goal)
 {
     begin(p,rect);
+    if(QPixmap pix=goalPixmap(goal); !pix.isNull()) {
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawPixmap(QRectF(0,0,600,380),pix,pix.rect());
+        p.restore();
+        return;
+    }
     p.fillRect(0,0,600,380,ink);
     frame(p,gold);
     text(p,{20,22,560,51},QString::fromStdString(goal.name),34,ivory,true);
@@ -266,7 +301,7 @@ void drawGoal(QPainter& p,QRectF rect,const Goal& goal)
         }
     } else {
         const int n=int(goal.patterns.size());
-        const double step=n>2?34:51;
+        const double step=43;
         for(int i=0;i<n;++i) {
             const double column=540./n;
             const double x=30+(i+.5)*column;
@@ -276,6 +311,8 @@ void drawGoal(QPainter& p,QRectF rect,const Goal& goal)
             }
             text(p,QRectF(x-30,89,60,26),QString("0%1").arg(i+1),17,gold,true);
             QPointF center(x,205);
+            if(std::abs(goal.patterns[i][1].first.y)==2)
+                center.ry()-=goal.patterns[i][1].first.y*step/4;
             for(const auto& [pos,h]:goal.patterns[i]) {
                 QPointF at=center+QPointF(pos.x*step,pos.y*step);
                 p.setPen(QPen(gold,1)); p.setBrush(colors[int(h)]);

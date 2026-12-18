@@ -1,5 +1,6 @@
 #include "table.hpp"
 #include "cardart.hpp"
+#include "effects.hpp"
 #include <algorithm>
 #include <QApplication>
 #include <QBoxLayout>
@@ -16,11 +17,11 @@ using namespace canopy;
 
 QString Table::instructions()
 {
-    return "开局  ·  正式局选营地面和一张秘密目标。练习自动选背面和首个目标。\n\n"
-           "放牌  ·  选手牌，按 F 翻面，点 ＋ 落子。至少斜接一角，所有相接角都要开放。○ 空角可接，× 封闭。图标代表资源，旧角被盖后不再计数。门槛看落子前的资源，不消耗。\n\n"
+    return "开局  ·  正式局先锁定起始牌正反面，再查看手牌、公共目标并二选一秘密目标。练习自动选背面和首个目标。\n\n"
+           "放牌  ·  选手牌，按 F 翻面，点 ＋ 落子。至少斜接已有牌的一个可见角（新牌隐藏角可覆盖已有可见角）。○ 空角可接，× 封闭。旧角被盖后不再计数。黄金牌门槛看落子前的资源，不消耗。\n\n"
            "补牌  ·  点右侧明牌或暗抽一张。按 I 只看牌。拖动平移，滚轮缩放，空格适应。右键取消选牌。\n\n"
-           "收尾  ·  即时分达标、两堆抽空或快速局满八轮，打完当轮再玩一轮。快速局最后一轮不补牌。全轮无进展时可直接结束。\n\n"
-           "胜负  ·  即时分加目标分。多人同分比目标分，仍同分并列。打平 Ranger 并列，打平 Tybor 算对手赢。";
+           "收尾  ·  任一方即时分达到 20 分或两个暗牌堆抽空后，打完当轮再每人各玩一轮。全轮无进展时可直接结束。\n\n"
+           "胜负  ·  即时分加目标分。多人同分比目标分，仍同分并列。单人打平 Tybor 算对手赢。";
 }
 
 void Table::buildReader()
@@ -39,7 +40,7 @@ void Table::buildReader()
         connect(b,&QPushButton::clicked,this,&Table::escape);
     };
     auto* help=make(manual);
-    auto* text=new QLabel("林间调查手册     /     F11 全屏     ·     Esc 返回\n\n"+instructions());
+    auto* text=new QLabel("Codex Naturalis     /     F11 全屏     ·     Esc 返回\n\n"+instructions());
     text->setStyleSheet("font-size:17px;padding:18px;background:#fffaf0;border-radius:10px;");
     text->setWordWrap(true);
     help->addWidget(text,1);
@@ -49,7 +50,7 @@ void Table::buildReader()
     auto* row=new QHBoxLayout;
     box->addLayout(row);
     for(int i=0;i<7;++i) {
-        auto* b=sources[i]=new QPushButton(QString(i<3?"手牌 %1":i<5?"野外 %1":"调查 %1").arg(i<3?i+1:i<5?i-2:i-4));
+        auto* b=sources[i]=new QPushButton(QString(i<3?"手牌 %1":i<5?"资源 %1":"黄金 %1").arg(i<3?i+1:i<5?i-2:i-4));
         row->addWidget(b);
         b->setCheckable(true);
         b->setStyleSheet("QPushButton:checked {background:#175445;color:#fff6de;}");
@@ -93,6 +94,9 @@ bool Table::eventFilter(QObject* obj,QEvent* event)
         downButton->setDown(false);
         downButton=nullptr;
     }
+    if(type==QEvent::Resize && widget==finishPage && confetti && confetti->isVisible()) {
+        confetti->setGeometry(finishPage->rect());
+    }
     if(type==QEvent::MouseButtonDblClick) return true;
     // QPushButton normally re-arms when a drag returns inside its bounds.
     if(type==QEvent::MouseButtonPress) {
@@ -115,7 +119,7 @@ bool Table::eventFilter(QObject* obj,QEvent* event)
     }
     if(type!=QEvent::Enter || QApplication::mouseButtons()!=Qt::NoButton) return false;
     auto* b=qobject_cast<QPushButton*>(obj);
-    if(!b || b->icon().isNull()) return false;
+    if(!b || b->icon().isNull() || b==market[2] || b==market[5]) return false;
     if(std::find(hand.begin(),hand.end(),b)==hand.end() &&
        std::find(market.begin(),market.end(),b)==market.end()) return false;
     auto area=view->viewport()->rect();
@@ -136,6 +140,7 @@ void Table::guide()
 void Table::inspect(int index)
 {
     if(!game || (screens->currentIndex()!=0 && screens->currentWidget()!=opening && screens->currentWidget()!=viewer)) return;
+    if(screens->currentWidget()==opening && camps[0]->isEnabled()) return;
     const auto& cards=game->activePlayer().hand;
     std::array<std::optional<CardId>,7> ids{};
     for(int i=0;i<7;++i) {
@@ -154,9 +159,9 @@ void Table::inspect(int index)
     const auto face=index==selected?side:Side::Front;
     const auto& f=card.face(face);
     enlarged->setPixmap(cardImage(card,face));
-    legend->setText(QString("%1  ·  %2面    |    生境 %3    |    中心 %4\n左上 %5    右上 %6    右下 %7    左下 %8\n%9")
-        .arg(QString::fromStdString(card.name),face==Side::Front?"正":"背",art::name(card.habitat),
-             f.center==Symbol::Blank?QString("无"):art::name(f.center),art::name(f.ports[0]),art::name(f.ports[1]),
+    legend->setText(QString("%1  ·  %2面    |    王国 %3    |    中心 %4\n左上 %5    右上 %6    右下 %7    左下 %8\n%9")
+        .arg(QString::fromStdString(card.name),face==Side::Front?"正":"背",card.kind==Kind::Base?QString("无"):art::name(card.habitat),
+             art::centers(f),art::name(f.ports[0]),art::name(f.ports[1]),
              art::name(f.ports[2]),art::name(f.ports[3]),art::needs(card,f)+"    ·    "+art::reward(f)));
     if(screens->currentWidget()!=viewer) prior=screens->currentWidget();
     screens->setCurrentWidget(viewer);

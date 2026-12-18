@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import subprocess, sys, random
 
 root = Path(__file__).resolve().parent
-exe = Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root.parent/'build-beta1'/'canopy_balance.exe'
+exe = Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root.parent/'build-beta2'/'canopy_balance.exe'
 jobs = []
 def add(seed, atlas, quick, opponent, players):
     jobs.append(f"{len(jobs)} {seed} {atlas} {quick} {opponent} {players}\n")

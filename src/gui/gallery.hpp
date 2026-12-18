@@ -13,8 +13,8 @@ public:
     QPushButton* back;
     bool check(const QString& snapshots);
 private:
-    canopy::Catalog catalog=canopy::makeCatalog();
-    QComboBox *deck,*mode,*category;
+    canopy::Catalog catalog=canopy::baseCatalog();
+    QComboBox* category;
     QListWidget* list;
     Canvas* canvas;
     QLabel *caption,*detail,*legend;

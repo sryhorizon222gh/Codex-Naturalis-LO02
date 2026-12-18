@@ -1,5 +1,12 @@
 /build/
 /build-*/
+/build-sdk
+/dist/
 /out/
+/Projet/
+/Projet.zip
+/shots*/
 /.idea/
 /.vs/
+__pycache__/
+*.pyc

@@ -3,6 +3,7 @@
 class QStackedWidget;
 #include "table.hpp"
 class Gallery;
+class OnlinePage;
 class QComboBox;
 class QLineEdit;
 class QLabel;
@@ -25,8 +26,9 @@ private:
     QStackedWidget *root, *pages;
     Gallery* gallery;
     Table* table;
+    OnlinePage* online;
     std::unique_ptr<canopy::Game> pending;
-    QComboBox *opponent, *count, *deck, *pace;
+    QComboBox *opponent, *count;
     QLineEdit* names[4]{};
     QLabel *heading, *notice, *summary;
     void closeEvent(QCloseEvent*) override;
@@ -37,4 +39,5 @@ private:
     void refresh();
     void preview();
     void back();
+    void applySettings();
 };

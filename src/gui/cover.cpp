@@ -1,4 +1,5 @@
 #include "window.hpp"
+#include "assets.hpp"
 #include <QPainter>
 #include <QPainterPath>
 #include <cmath>
@@ -71,7 +72,63 @@ void wing(QPainter& p)
 void Cover::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    const QPixmap bg = art::uiPixmap(QStringLiteral("background.jpg"));
+    const QPixmap logo = art::uiPixmap(QStringLiteral("logo.png"));
+    if (!bg.isNull() && !logo.isNull()) {
+        const QPixmap scaled = bg.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        p.drawPixmap(rect(), scaled,
+                     QRect((scaled.width() - width()) / 2, (scaled.height() - height()) / 2, width(), height()));
+        QRadialGradient vignette(rect().center(), std::max(width(), height()) * 0.72);
+        vignette.setColorAt(0.0, QColor(12, 42, 34, 105));
+        vignette.setColorAt(1.0, QColor(5, 19, 16, 225));
+        p.fillRect(rect(), vignette);
+        p.setPen(QPen(QColor(218, 185, 115, 175), 1.5));
+        p.drawRect(rect().adjusted(18, 18, -18, -18));
+        p.setPen(QPen(QColor(218, 185, 115, 85), 1));
+        p.drawRect(rect().adjusted(25, 25, -25, -25));
+
+        const double s = std::min(width() / 560.0, height() / 700.0);
+        const QSizeF logoSize = QSizeF(logo.size()).scaled(430 * s, 210 * s, Qt::KeepAspectRatio);
+        p.drawPixmap(QRectF((width() - logoSize.width()) * 0.5, height() * 0.14, logoSize.width(), logoSize.height()),
+                     logo, logo.rect());
+
+        // Showcase 3 fanned official cards.
+        const QPointF fanCenter(width() * 0.5, height() * 0.64);
+        const double cw = 215 * s, ch = 143 * s;
+        const char* samples[]{"card1Front.jpg", "card81Front.jpg", "card41Front.jpg"};
+        const double angles[]{-17.0, 0.0, 17.0};
+        const double dx[]{-92 * s, 0.0, 92 * s};
+        const double dy[]{14 * s, -12 * s, 14 * s};
+        for (int i = 0; i < 3; ++i) {
+            QPixmap card(QStringLiteral(":/assets/cards/%1").arg(samples[i]));
+            if (card.isNull()) continue;
+            p.save();
+            p.translate(fanCenter.x() + dx[i], fanCenter.y() + dy[i]);
+            p.rotate(angles[i]);
+            QRectF r(-cw * 0.5, -ch * 0.5, cw, ch);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 110));
+            p.drawRoundedRect(r.translated(4 * s, 8 * s), 10 * s, 10 * s);
+            QPainterPath clip;
+            clip.addRoundedRect(r, 9 * s, 9 * s);
+            p.setClipPath(clip);
+            p.drawPixmap(r, card, card.rect());
+            p.setClipping(false);
+            p.setPen(QPen(QColor("#e3be74"), 1.6));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(r, 9 * s, 9 * s);
+            p.restore();
+        }
+
+        QFont f("Georgia");
+        f.setPixelSize(std::max(11, int(12 * s)));
+        f.setLetterSpacing(QFont::AbsoluteSpacing, 3);
+        p.setFont(f);
+        p.setPen(QColor("#ebd092"));
+        p.drawText(QRectF(0, height() * 0.87, width(), 30), Qt::AlignCenter, "CODEX NATURALIS   ·   V2.0");
+        return;
+    }
     QRadialGradient light(rect().center(),height()*.82);
     light.setColorAt(0,QColor("#1c5546"));
     light.setColorAt(1,QColor("#072823"));
@@ -98,10 +155,10 @@ void Cover::paintEvent(QPaintEvent*)
         p.setPen(ink);
         p.drawText(QRect(-260,top,520,88),Qt::AlignCenter,value);
     };
-    text(-332,"FIELD   NOTES     /     VOL.  I",13,3,QColor("#e6c887"));
+    text(-332,"CODEX NATURALIS",13,3,QColor("#e6c887"));
     text(-271,"Codex",74,1,QColor("#fff4d6"));
     text(-203,"Naturalis",61,1,QColor("#fff4d6"));
-    text(242,"BOTANICAL    SURVEY",12,4,QColor("#edcf92"));
+    text(242,"V2.0",12,4,QColor("#edcf92"));
     p.translate(0,77);
     p.setBrush(Qt::NoBrush);
     p.setPen(QPen(QColor("#aa9763"),1));

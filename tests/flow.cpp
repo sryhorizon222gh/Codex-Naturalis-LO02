@@ -54,14 +54,14 @@ std::size_t marketCount(const Market& market)
 
 void playWithPlayers(std::size_t number)
 {
-    auto catalog = makeCatalog();
+    auto catalog = baseCatalog();
     DeckOrder fixed{catalog.ids(Kind::Field), catalog.ids(Kind::Survey)};
     Game game(std::move(catalog), std::vector<std::string>(number, "Player"),
-              std::move(fixed), 42, {2, 999, false});
+              std::move(fixed), 42, RuleConfig{999, true, Opponent::Standard});
     finishSetup(game);
     const auto first = game.actor();
     std::vector<int> turnCounts(number);
-    CHECK(marketCount(game.market()) + number * 3 == 72);
+    CHECK(marketCount(game.market()) + number * 3 == 80);
 
     while (game.phase() != Phase::Finished) {
         CHECK(game.phase() == Phase::Place);
@@ -75,9 +75,8 @@ void playWithPlayers(std::size_t number)
         CHECK(marketCount(game.market()) == marketBefore);
 
         ++turnCounts[seat];
-        const bool final = game.stage() == RoundStage::Final;
         placeBack(game);
-        if (!final) {
+        if (marketBefore > 0) {
             CHECK(game.phase() == Phase::Draw);
             CHECK(game.actor() == seat);
             CHECK(game.activePlayer().hand.size() == before.size() - 1);
@@ -87,10 +86,9 @@ void playWithPlayers(std::size_t number)
         }
         CHECK(game.actor() == (seat + 1) % number);
     }
-    CHECK(game.endReason() == EndReason::RoundLimit);
-    CHECK(game.round() == 3);
+    CHECK(game.endReason() == EndReason::EmptyDecks);
     CHECK(game.actor() == first);
-    CHECK(std::all_of(turnCounts.begin(), turnCounts.end(), [](int n) { return n == 3; }));
+    CHECK(std::all_of(turnCounts.begin(), turnCounts.end(), [&](int n) { return n == turnCounts.front(); }));
     const auto& result = *game.result();
     CHECK(result.rows.size() == number);
     for (const auto& row : result.rows) {
@@ -105,7 +103,7 @@ void playWithPlayers(std::size_t number)
 
 void marketTests()
 {
-    const auto catalog = makeCatalog();
+    const auto catalog = baseCatalog();
     const auto field = catalog.ids(Kind::Field);
     const auto survey = catalog.ids(Kind::Survey);
     Market market(catalog, {{field[0], field[1], field[2]}, {survey[0]}});
@@ -140,13 +138,13 @@ void multiplayerTests()
     }
 
     // Both piles become empty after the second actor takes the last hidden card.
-    auto catalog = makeCatalog();
+    auto catalog = baseCatalog();
     const auto field = catalog.ids(Kind::Field);
     const auto survey = catalog.ids(Kind::Survey);
     DeckOrder small{
         {field.begin(), field.begin() + 8}, {survey.begin(), survey.begin() + 4}
     };
-    Game game(std::move(catalog), {"A", "B"}, std::move(small), 16, {8, 999, false});
+    Game game(std::move(catalog), {"A", "B"}, std::move(small), 16, RuleConfig{999, false, Opponent::Standard});
     finishSetup(game);
     const auto first = game.actor();
     placeBack(game);
@@ -163,9 +161,10 @@ void multiplayerTests()
     CHECK(game.phase() == Phase::Finished);
 
     // Start with one non-scoring placement, then trigger by playing a positive front.
-    auto scoringCatalog = makeCatalog();
-    DeckOrder full{scoringCatalog.ids(Kind::Field), scoringCatalog.ids(Kind::Survey)};
-    Game scoreGame(std::move(scoringCatalog), {"A", "B", "C"}, std::move(full), 9, {8, 1});
+    auto scoringCatalog = baseCatalog();
+    std::vector<CardId> orderedField{8, 9, 10, 18, 19, 20, 28, 29, 30, 38, 39, 40};
+    DeckOrder full{orderedField, scoringCatalog.ids(Kind::Survey)};
+    Game scoreGame(std::move(scoringCatalog), {"A", "B", "C"}, std::move(full), 9, RuleConfig{1, true, Opponent::Standard});
     finishSetup(scoreGame);
     placeBack(scoreGame);
     drawFirst(scoreGame);
@@ -183,36 +182,16 @@ void multiplayerTests()
     const std::vector<ResultRow> rows{
         {"A", 4, {{"goal", 1, 1}}}, {"B", 3, {{"goal", 1, 2}}}, {"C", 3, {{"goal", 1, 2}}}
     };
-    CHECK((winners(rows, false) == std::vector<std::size_t>{1, 2}));
-    CHECK((winners({rows[0], rows[1]}, true) == std::vector<std::size_t>{0, 1}));
-    CHECK((winners({rows[0], {"Rival", 6, {}}}, true) == std::vector<std::size_t>{1}));
-    CHECK((winners({rows[0], {"Rival", 4, {}}}, true) == std::vector<std::size_t>{0}));
+    CHECK((winners(rows) == std::vector<std::size_t>{1, 2}));
+    CHECK((winners({rows[0], {"Other", 6, {}}}) == std::vector<std::size_t>{1}));
+    CHECK((winners({rows[0], {"Other", 4, {}}}) == std::vector<std::size_t>{0}));
 }
 
 void soloTests()
 {
-    const auto catalog = makeCatalog();
-    const auto fields = catalog.ids(Kind::Field);
-    const auto surveys = catalog.ids(Kind::Survey);
-    Market sample(catalog, {{fields.front()}, {surveys.front(), surveys.back()}});
-    Rival visits;
-    CHECK(chooseRivalDraw(catalog, sample, visits) == Source::SurveyA);
-    visits.habitatVisits[3] = 1;
-    CHECK(chooseRivalDraw(catalog, sample, visits) == Source::SurveyB);
-    visits.habitatVisits[0] = 2;
-    CHECK(chooseRivalDraw(catalog, sample, visits) == Source::SurveyA);
-    CHECK(!chooseRivalDraw(catalog, Market(catalog, {}), visits));
-
-    Rival experienced;
-    experienced.habitatVisits.fill(2);
-    const Market fieldReserve(catalog, {{fields[0], fields[1], fields[2]}, {}});
-    CHECK(chooseRivalDraw(catalog, fieldReserve, experienced) == Source::FieldDeck);
-    const Market surveyReserve(catalog, {{}, {surveys[0], surveys[1], surveys[2]}});
-    CHECK(chooseRivalDraw(catalog, surveyReserve, experienced) == Source::SurveyDeck);
-    CHECK(chooseRivalDraw(catalog, sample, experienced) == Source::SurveyA);
-
     Game game({"Sam"}, 8);
     finishSetup(game);
+    CHECK(game.rival());
     CHECK(!game.playRival());
     int rivalTurns = 0;
     int humanTurns = 0;
@@ -226,11 +205,9 @@ void soloTests()
         const auto before = marketCount(game.market());
         const auto result = game.playRival();
         CHECK(result);
-        CHECK(result.card);
-        CHECK(result.source);
         ++rivalTurns;
-        CHECK(marketCount(game.market()) == before - 1);
-        CHECK(game.rival()->drafted.size() == static_cast<std::size_t>(rivalTurns));
+        const auto after = marketCount(game.market());
+        CHECK(after <= before && before - after <= 2);
     }
     CHECK(humanTurns == rivalTurns);
     CHECK(game.result()->rows.size() == 2);

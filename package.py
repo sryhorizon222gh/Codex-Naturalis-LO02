@@ -5,14 +5,14 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import hashlib
 
 root = Path(__file__).resolve().parent
-build = root / "build-beta1"
-name = "Codex-Naturalis-V1.2-beta.1-win64"
+build = root / "build-v2"
+name = "Codex-Naturalis-V2.0-win64"
 out = root / "dist" / name
 archive = out.with_name(name + ".zip")
 files = {Path(item): build / item for item in (
-    "canopy_gui.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll",
+    "canopy_gui.exe", "canopy_transects.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll",
     "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll",
-    "platforms/qwindows.dll",
+    "platforms/qwindows.dll", "imageformats/qjpeg.dll",
 )}
 docs = root / "distribution"
 files.update({p.relative_to(docs): p for p in docs.rglob("*.txt")})

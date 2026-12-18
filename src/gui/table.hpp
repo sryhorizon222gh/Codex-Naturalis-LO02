@@ -4,6 +4,10 @@
 class QLabel;
 class QPushButton;
 class QStackedWidget;
+class QVariantAnimation;
+class ScoreBoardWidget;
+class FullTableView;
+namespace ui { class ConfettiOverlay; }
 
 class Table final : public QWidget {
 public:
@@ -13,12 +17,15 @@ public:
     void escape();
     bool allowClose();
     bool checkSafety(const QString&);
+    void applySettings();
     static QString instructions();
     std::function<void()> home;
+    std::function<void()> onSettingsChanged;
 private:
     std::unique_ptr<canopy::Game> game;
     QStackedWidget* screens;
     BoardView* view;
+    QLabel* marketLabels[2];
     QLabel *status,*hint,*resources,*targets,*marketTitle,*cover,*zoomLabel;
     QPushButton *flip,*rest,*resume,*fitButton;
     std::array<QPushButton*,3> hand;
@@ -34,7 +41,7 @@ private:
     std::array<std::size_t,4> seats{};
     QPushButton *returnHome,*observeFit;
     QPushButton *confirm,*standings,*progress,*exitGame;
-    BoardView* observer;
+    BoardView* opponentBoard;
     bool openingPaused=false;
     int campChoice=-1,goalChoice=-1;
     QWidget *manual,*viewer,*prior;
@@ -53,7 +60,11 @@ private:
     void dismissPreview();
     void replay();
     void buildPages();
+    QLabel *starterHint;
+    QLabel *goalHeading,*handHeading;
+    QPushButton* openingInspect;
     void showOpening();
+    void revealOpening(bool);
     void confirmOpening();
     void showStandings();
     void observe(std::size_t seat);
@@ -66,4 +77,22 @@ private:
     void place(canopy::Coord where);
     void draw(int slot);
     void pause(QString title);
+    ScoreBoardWidget *scoreBoard=nullptr, *overviewScoreBoard=nullptr;
+    FullTableView* fullTablePage=nullptr;
+    ui::ConfettiOverlay* confetti=nullptr;
+    QWidget *drawer=nullptr, *resIconRow=nullptr, *handContainer=nullptr;
+    QPushButton *drawerToggle=nullptr, *fullTableBtn=nullptr, *settingsBtn=nullptr, *handToggle=nullptr;
+    QLabel *activeToken=nullptr, *activeFirstBadge=nullptr;
+    std::array<QPushButton*,4> colorButtons{};
+    std::array<int,4> playerColors{{0,1,2,3}};
+    std::array<QLabel*,7> resIcons{}, resCounts{};
+    QVariantAnimation* drawerAnim=nullptr;
+    QVariantAnimation* handAnim=nullptr;
+    bool drawerOpen=true;
+    bool handExpanded=true;
+    std::size_t lastEventCount=0;
+    void setDrawerOpen(bool open, bool animate);
+    void setHandExpanded(bool expanded, bool animate);
+    void refreshScoreBoards(bool animate, bool useFinal=false);
+    void showFullTable();
 };

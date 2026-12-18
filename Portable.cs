@@ -5,8 +5,8 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Windows.Forms;
 [assembly: AssemblyTitle("Codex Naturalis")]
-[assembly: AssemblyVersion("1.2.0.1")]
-[assembly: AssemblyInformationalVersion("1.2-beta.1")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyInformationalVersion("2.0")]
 
 class Portable {
     [STAThread]
@@ -17,7 +17,7 @@ class Portable {
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("game.zip"))
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
                 zip.ExtractToDirectory(dir);
-            string root = Path.Combine(dir, "Codex-Naturalis-V1.2-beta.1-win64");
+            string root = Path.Combine(dir, "Codex-Naturalis-V2.0-win64");
             var info = new ProcessStartInfo(Path.Combine(root, "canopy_gui.exe"));
             info.WorkingDirectory = root;
             info.UseShellExecute = false;

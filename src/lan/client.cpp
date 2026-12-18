@@ -3,7 +3,9 @@
 
 #include "console/display.hpp"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <iostream>
 #include <sstream>
@@ -13,6 +15,7 @@ namespace {
 
 using namespace lan;
 
+#ifdef _WIN32
 class ConsoleEncoding {
 public:
     ConsoleEncoding()
@@ -70,11 +73,21 @@ std::optional<std::string> readNickname()
     }
     return name;
 }
+#else
+struct ConsoleEncoding {};
+std::optional<std::string> readNickname()
+{
+    std::string name;
+    if (!std::getline(std::cin, name)) return std::nullopt;
+    while (!name.empty() && (name.back() == '\r' || name.back() == '\n')) name.pop_back();
+    return name;
+}
+#endif
 
 void showLobby(const Json& view)
 {
-    std::cout << "Deck: " << (view.value("atlas", false) ? "Atlas 102" : "Original 86") << "\n";
-    std::cout << "Mode: " << view.value("mode", "quick") << " | Target " << view.value("scoreTarget", 20) << "\n";
+    std::cout << "Deck: Base 102\n";
+    std::cout << "Mode: classic | Target " << view.value("scoreTarget", 20) << "\n";
     std::cout << "Room " << view.at("players").size() << '/' << view.at("target") << '\n';
     for (const auto& player : view.at("players")) {
         std::cout << "  " << player.get<std::string>() << '\n';
@@ -151,7 +164,7 @@ void showState(const Json& view, const Catalog& catalog)
         const auto counts = player.at("visible").get<Counts>();
         for (std::size_t i = 0; i < counts.size(); ++i) {
             if (counts[i]) {
-                std::cout << " | " << symbolName(static_cast<Symbol>(i)) << ' ' << counts[i];
+                std::cout << " | " << baseName(static_cast<Symbol>(i)) << ' ' << counts[i];
             }
         }
         std::cout << '\n';
@@ -319,8 +332,7 @@ int runLanClient(const std::string& host, int port)
     if (!sendJoin(socket)) {
         return 0;
     }
-    const auto original = makeCatalog();
-    const auto atlas = makeCatalog(true);
+    const auto catalog = baseCatalog();
     LineReader input;
     Json view;
     while (const auto line = input.read(socket, maxResponseSize)) {
@@ -334,7 +346,7 @@ int runLanClient(const std::string& host, int port)
                 showFinal(message.at("result"));
                 return 0;
             }
-            showState(message, message.value("atlas", false) ? atlas : original);
+            showState(message, catalog);
             view = std::move(message);
         } else if (type == "aborted") {
             std::cout << message.at("player").get<std::string>() << " disconnected. The game ended.\n";

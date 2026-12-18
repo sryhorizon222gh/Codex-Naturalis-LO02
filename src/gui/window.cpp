@@ -1,11 +1,16 @@
 #include "core/game.hpp"
 #include "window.hpp"
+#include "assets.hpp"
 #include "gallery.hpp"
+#include "online.hpp"
+#include "settings.hpp"
+#include <algorithm>
 #include <QApplication>
 #include <QComboBox>
 #include <QCloseEvent>
 #include <QDir>
 #include <QLabel>
+#include <QListView>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRandomGenerator>
@@ -37,27 +42,10 @@ QPushButton* button(QVBoxLayout* layout, QString text, const char* id)
 
 Window::Window()
 {
-    setWindowTitle("Codex Naturalis  ·  V1.2-beta.1");
+    setWindowTitle("Codex Naturalis  ·  V2.0");
     resize(1120,720);
     setMinimumSize(860,600);
-    setStyleSheet(R"(
-        QWidget {color:#193f35; font:16px "Microsoft YaHei UI";}
-        QStackedWidget {background:#f7f1e0;}
-        QLabel#kicker {font:bold 12px Georgia; letter-spacing:2px; color:#865d2b;}
-        QLabel#title {font:bold 32px "Microsoft YaHei UI";}
-        QLabel#hint {font-size:14px; color:#577064;}
-        QLabel#version {font:13px Georgia; color:#765934;}
-        QLabel#notice {font-size:14px; color:#92451d;}
-        QPushButton,QComboBox,QLineEdit {background:#fffaf0; border:1px solid #cbbd99;
-            padding:7px 13px; min-height:22px; border-radius:6px;}
-        QPushButton {min-height:31px; text-align:left; padding-left:18px;}
-        QPushButton:hover,QPushButton:focus,QLineEdit:focus,QComboBox:focus {background:#f0e4c6; border-color:#89632d;}
-        QPushButton#practice,QPushButton#play,QPushButton#generate {background:#174f40;color:#fff5dc;border-color:#174f40;}
-        QPushButton#practice:hover,QPushButton#play:hover,QPushButton#generate:hover {background:#286a55;}
-        QPushButton#back,QPushButton#exit,QPushButton#home {border:none;background:transparent; min-height:20px; padding:5px; color:#745326;}
-        QPushButton#back:hover,QPushButton#exit:hover,QPushButton#home:hover {background:#ebdfc1;}
-        QComboBox:disabled {color:#6b766e; background:#eee8d9;}
-    )");
+    applySettings();
     auto* outer=new QVBoxLayout(this);
     outer->setContentsMargins(0,0,0,0);
     root=new QStackedWidget;
@@ -69,6 +57,10 @@ Window::Window()
     table=new Table;
     root->addWidget(table);
     table->home=[this]{pages->setCurrentIndex(Home);root->setCurrentIndex(0);};
+    table->onSettingsChanged=[this]{applySettings();};
+    online=new OnlinePage;
+    root->addWidget(online);
+    online->onBackHome=[this]{pages->setCurrentIndex(Home);root->setCurrentIndex(0);};
     connect(gallery->back,&QPushButton::clicked,this,&Window::back);
     auto* layout=new QHBoxLayout(landing);
     layout->setContentsMargins(0,0,0,0);
@@ -81,35 +73,45 @@ Window::Window()
         auto* w=new QWidget;
         pages->addWidget(w);
         auto* box=new QVBoxLayout(w);
-        box->setContentsMargins(42,22,42,22);
-        box->setSpacing(10);
+        box->setContentsMargins(42,16,42,16);
+        box->setSpacing(7);
         box->addStretch();
         label(box,caption,"kicker");
         return box;
     };
-    auto* menu=page("01    /    FIELD STATION");
-    label(menu,"林间调查手册","title");
-    label(menu,"选择游戏方式，预览本局的营地与目标。","hint");
+    auto* menu=page("01    /    CODEX NATURALIS");
+    label(menu,"Codex Naturalis","title");
+    label(menu,"选择游戏方式，预览本局的起始牌与目标。","hint");
     menu->addSpacing(6);
     connect(button(menu,"棋盘练习     →","practice"),&QPushButton::clicked,this,[this]{
         root->setCurrentWidget(table);
         const auto seed=QRandomGenerator::global()->generate();
-        table->start(std::make_unique<Game>(std::vector<std::string>{"玩家"},seed),true,seed);
+        table->start(std::make_unique<Game>(std::vector<std::string>{"玩家"},seed,RuleConfig::foundation(Opponent::Standard)),true,seed);
     });
     connect(button(menu,"单人游戏     →","solo"),&QPushButton::clicked,this,[this]{openSetup(true);});
     connect(button(menu,"同机多人     ·     2–4 人","local"),&QPushButton::clicked,this,[this]{openSetup(false);});
-    connect(button(menu,"卡牌图鉴     ·     86 / 102","gallery"),&QPushButton::clicked,this,[this]{
+    connect(button(menu,"联机大厅     ·     2–4 人","online"),&QPushButton::clicked,this,[this]{
+        root->setCurrentWidget(online);
+    });
+    connect(button(menu,"卡牌图鉴     ·     102 张","gallery"),&QPushButton::clicked,this,[this]{
         root->setCurrentWidget(gallery);
         gallery->back->setFocus();
     });
     connect(button(menu,"玩法指南","guide"),&QPushButton::clicked,this,[this]{pages->setCurrentIndex(Guide);});
+    auto* cfgBtn=button(menu,"界面与动效设置","settings");
+    if(auto pix=art::iconPixmap("settings_Icon.png"); !pix.isNull()) {
+        cfgBtn->setIcon(QIcon(pix)); cfgBtn->setIconSize({18,18});
+    }
+    connect(cfgBtn,&QPushButton::clicked,this,[this]{
+        ui::showSettingsDialog(this,[this]{ applySettings(); table->applySettings(); });
+    });
     connect(button(menu,"退出游戏","exit"),&QPushButton::clicked,this,&QWidget::close);
     menu->addSpacing(6);
-    label(menu,"V1.2-beta.1     /     F11   Fullscreen","version");
-    label(menu,"练习自动开局。单人和同机模式可手动选牌。","hint");
+    label(menu,"V2.0     ·     F11 全屏","version");
+    label(menu,"练习自动开局。采用官方基础 102 张牌组。","hint");
     menu->addStretch();
 
-    auto* setup=page("02    /    SETUP");
+    auto* setup=page("02    /    CODEX NATURALIS");
     heading=label(setup,"","title");
     for (int i=0;i<4;++i) {
         names[i]=new QLineEdit;
@@ -125,10 +127,9 @@ Window::Window()
         return c;
     };
     count=combo({"人数    ·    2 人","人数    ·    3 人","人数    ·    4 人"},"人数");
-    opponent=combo({"对手    ·    Ranger","Tybor    ·    简单","Tybor    ·    标准","Tybor    ·    困难"},"对手");
-    deck=combo({"牌组    ·    Original 86","牌组    ·    Atlas 102"},"牌组");
-    pace=combo({"模式    ·    经典","模式    ·    快速"},"模式");
-    for(auto* c : {count,opponent,deck,pace})
+    opponent=combo({"Tybor    ·    简单","Tybor    ·    标准","Tybor    ·    困难"},"对手");
+    opponent->setCurrentIndex(1);
+    for(auto* c : {count,opponent})
         connect(c,&QComboBox::currentIndexChanged,this,&Window::refresh);
     notice=label(setup,"","notice");
     connect(button(setup,"生成开局预览     →","generate"),&QPushButton::clicked,this,&Window::preview);
@@ -138,11 +139,11 @@ Window::Window()
     };
     addBack(setup);
 
-    auto* result=page("03    /    EXPEDITION");
+    auto* result=page("03    /    CODEX NATURALIS");
     label(result,"开局预览","title");
     summary=label(result,"","summary");
     result->setSpacing(5);
-    label(result,"下一步由每位玩家分别选择营地与秘密目标。","hint");
+    label(result,"下一步由每位玩家分别选择起始牌与秘密目标。","hint");
     connect(button(result,"开始对局     →","play"),&QPushButton::clicked,this,[this]{
         if(!pending) return;
         root->setCurrentWidget(table);
@@ -152,7 +153,7 @@ Window::Window()
     connect(button(result,"返回主菜单","home"),&QPushButton::clicked,this,[this]{pages->setCurrentIndex(Home);});
     addBack(result);
 
-    auto* help=page("04    /    FIELD GUIDE");
+    auto* help=page("04    /    CODEX NATURALIS");
     label(help,"玩法指南","title");
     label(help,Table::instructions(),"hint");
     label(help,"F11 全屏    /    Esc 返回","notice");
@@ -171,6 +172,7 @@ Window::Window()
 void Window::back()
 {
     if(root->currentWidget()==table) {table->escape();return;}
+    if(root->currentWidget()==online) {online->escape();return;}
     if(root->currentWidget()==gallery) { root->setCurrentIndex(0); return; }
     if(isFullScreen() && pages->currentIndex()==Home) { showNormal(); return; }
     pages->setCurrentIndex(pages->currentIndex()==Preview ? Setup : Home);
@@ -190,12 +192,8 @@ void Window::openSetup(bool single)
 void Window::refresh()
 {
     for(int i=1;i<4;++i) names[i]->setVisible(!solo && i<count->currentIndex()+2);
-    const bool tybor=solo && opponent->currentIndex()>0;
-    // Tybor has a fixed preset. Leave the editable deck and pace untouched.
-    deck->setVisible(!tybor);
-    pace->setVisible(!tybor);
-    notice->setText(tybor ? "Tybor 固定使用 Atlas 经典局，平分时玩家未获胜。" :
-        "姓名留空将使用默认玩家名。");
+    notice->setText(solo ? "官方基础 102 张 · 20 分收尾，平分时 Tybor 获胜。"
+                         : "官方基础 102 张 · 20 分收尾，先选起始牌再看目标。");
 }
 
 void Window::preview()
@@ -214,29 +212,21 @@ void Window::preview()
         labels << name;
         players.push_back(name.toStdString());
     }
-    auto rules=pace->currentIndex()?RuleConfig::quick():RuleConfig::classic();
-    rules.atlas=deck->currentIndex()==1;
-    if(solo && opponent->currentIndex())
-        rules=RuleConfig::tybor(static_cast<Opponent>(opponent->currentIndex()));
+    const auto rules=solo ? RuleConfig::foundation(static_cast<Opponent>(opponent->currentIndex()))
+                          : RuleConfig::foundation();
     pendingSeed=QRandomGenerator::global()->generate();
     pending=std::make_unique<Game>(players,pendingSeed,rules);
     const auto& game=*pending;
     QStringList lines;
     lines << (solo ? opponent->currentText() : count->currentText())
-          << QString("%1   /   %2   /   %3 分收尾").arg(rules.atlas?"Atlas 102":"Original 86",
-             rules.regularRounds?"快速":"经典").arg(rules.scoreTarget(solo))
-          << "营地分配";
+          << QString("官方基础 102   /   %1 分收尾").arg(rules.scoreTarget())
+          << "起始牌分配";
     for(int i=0;i<n;++i) {
         const auto camp=QString::fromStdString(game.catalog().at(game.playerAt(i).camp).name);
         const auto shortName=summary->fontMetrics().elidedText(labels[i],Qt::ElideMiddle,135);
         lines << shortName+"   ·   "+camp;
     }
     summary->setToolTip(labels.join('\n'));
-    lines << "公共目标";
-    for(auto id:game.publicGoals()) {
-        const auto& goal=game.objectivesTable().at(id);
-        lines << QString::fromStdString(goal.name)+QString("   ·   %1 分 / 组").arg(goal.points);
-    }
     summary->setText(lines.join('\n'));
     pages->setCurrentIndex(Preview);
 }
@@ -275,17 +265,15 @@ bool Window::check(const QString& snapshots)
     if(root->currentWidget()!=gallery) return false;
     gallery->back->click();
     click("solo");
+    if(opponent->currentIndex()!=1 || opponent->count()!=3) return false;
     opponent->setCurrentIndex(2);
-    if(deck->isVisible() || !inspect(Setup,"solo")) return false;
+    if(!inspect(Setup,"solo")) return false;
     click("generate");
-    if(!summary->text().contains("Atlas 102") || !inspect(Preview,"tybor")) return false;
+    if(!summary->text().contains("官方基础 102") || !inspect(Preview,"tybor")) return false;
     click("home");
     resize(860,600);
     click("local");
-    if(deck->currentIndex()!=0 || !deck->isVisible()) return false;
-    deck->setCurrentIndex(1);
     count->setCurrentIndex(2);
-    pace->setCurrentIndex(1);
     if(!inspect(Setup,"local")) return false;
     names[0]->setText("林");
     names[1]->setText("林");
@@ -293,7 +281,7 @@ bool Window::check(const QString& snapshots)
     if(pages->currentIndex()!=Setup) return false;
     names[1]->setText("森林生态调查队第十二组野外记录员");
     click("generate");
-    if(!inspect(Preview,"preview") || !summary->text().contains("12 分") ||
+    if(!inspect(Preview,"preview") || !summary->text().contains("20 分") ||
        !summary->text().contains("玩家 4")) return false;
     click("deal");
     click("back");
@@ -311,22 +299,49 @@ bool Window::check(const QString& snapshots)
 
 void Window::closeEvent(QCloseEvent* e)
 {
-    if(root->currentWidget()==table && !table->allowClose()) e->ignore();
-    else e->accept();
+    if(root->currentWidget()==table && !table->allowClose()) { e->ignore(); return; }
+    if(root->currentWidget()==online && !online->allowClose()) { e->ignore(); return; }
+    online->shutdown();
+    e->accept();
 }
 
 bool Window::safety(const QString& dir)
 {
     openSetup(true);
-    for(int i=1;i<=3;++i) {
+    for(int i=0;i<3;++i) {
         opponent->setCurrentIndex(i);
         preview();
-        if(!pending || int(pending->rules().opponent)!=i || !pending->rules().atlas ||
-           pending->rules().regularRounds || deck->isVisible() || pace->isVisible()) return false;
+        if(!pending || int(pending->rules().opponent)!=i) return false;
         back();
     }
     pages->setCurrentIndex(Home);
     pages->findChild<QPushButton*>("practice")->click();
     QApplication::processEvents();
     return table->checkSafety(dir);
+}
+
+void Window::applySettings()
+{
+    const double s=ui::settings().scaleFactor();
+    const int basePx=std::clamp(int(16*s),15,20);
+    const int titlePx=std::clamp(int(32*s),28,38);
+    const int hintPx=std::clamp(int(14*s),13,17);
+    setStyleSheet(QString(R"(
+        QWidget {color:#193f35; font:%1px "Microsoft YaHei UI";}
+        QStackedWidget {background:#f7f1e0;}
+        QLabel#kicker {font:bold 12px Georgia; letter-spacing:2px; color:#865d2b;}
+        QLabel#title {font:bold %2px "Microsoft YaHei UI";}
+        QLabel#hint {font-size:%3px; color:#577064;}
+        QLabel#version {font:13px Georgia; color:#765934;}
+        QLabel#notice {font-size:%3px; color:#92451d;}
+        QPushButton,QComboBox,QLineEdit {background:#fffaf0; border:1px solid #cbbd99;
+            padding:7px 13px; min-height:22px; border-radius:6px;}
+        QPushButton {min-height:31px; text-align:left; padding-left:18px;}
+        QPushButton:hover,QPushButton:focus,QLineEdit:focus,QComboBox:focus {background:#f0e4c6; border-color:#89632d;}
+        QPushButton#practice,QPushButton#play,QPushButton#generate {background:#174f40;color:#fff5dc;border-color:#174f40;}
+        QPushButton#practice:hover,QPushButton#play:hover,QPushButton#generate:hover {background:#286a55;}
+        QPushButton#back,QPushButton#exit,QPushButton#home {border:none;background:transparent; min-height:20px; padding:5px; color:#745326;}
+        QPushButton#back:hover,QPushButton#exit:hover,QPushButton#home:hover {background:#ebdfc1;}
+        QComboBox:disabled {color:#6b766e; background:#eee8d9;}
+    )").arg(basePx).arg(titlePx).arg(hintPx));
 }

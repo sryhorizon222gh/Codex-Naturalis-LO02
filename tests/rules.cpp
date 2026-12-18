@@ -13,7 +13,7 @@ Catalog exampleCatalog()
     const Face station{{S::Blank, S::Sketch, S::Blank, S::Blank}, S::Clay, 2};
     const Face back{{S::Blank, S::Blank, S::Blank, S::Blank}, S::Rain};
     const Face survey{{S::Blank, S::Blank, S::Track, S::Blank},
-                      S::Fern, 1, Bonus::Evidence, S::Track, 1, 1};
+                      S::Fern, 1, Bonus::Evidence, S::Track, {S::Blank, S::Blank}, {1, 1, 0, 0}};
 
     return Catalog({
         {1, "Camp", Kind::Base, S::Wind, {camp, back}},
@@ -41,7 +41,7 @@ void boardTests()
 
     const auto survey = board.place(catalog, 3, Side::Front, {1, 1});
     CHECK(survey);
-    CHECK(survey.points == 2);
+    CHECK(survey.points == 1);
     CHECK(survey.covered.size() == 1);
     CHECK(board.tiles().at({0, 0}).covered.test(2));
     CHECK(count(board.visible(catalog), Symbol::Track) == 1);
@@ -76,10 +76,10 @@ void boardTests()
     CHECK(!blocked);
     CHECK(blockedBySecondNeighbor.tiles().at({0, 2}).covered.none());
 
-    const auto standard = makeCatalog();
-    CHECK(standard.ids(Kind::Base).size() == 4);
-    CHECK(standard.ids(Kind::Field).size() == 48);
-    CHECK(standard.ids(Kind::Survey).size() == 24);
+    const auto standard = baseCatalog();
+    CHECK(standard.ids(Kind::Base).size() == 6);
+    CHECK(standard.ids(Kind::Field).size() == 40);
+    CHECK(standard.ids(Kind::Survey).size() == 40);
 }
 
 void scoringTests()
@@ -104,13 +104,23 @@ void scoringTests()
     symbolic.required = {1, 0, 0, 0, 0, 0, 0};
     CHECK(scoreGoal(catalog, board, symbolic).points == 0);
 
-    const HabitatPattern pattern{{
+    const HabitatPattern throughCamp{{
         {{0, 0}, Symbol::Wind}, {{-1, -1}, Symbol::Clay}, {{1, 1}, Symbol::Rain}
     }};
-    Goal geometric{"Transect", "Run through the camp", 5, {}, {pattern}};
-    CHECK(scoreGoal(catalog, board, geometric).groups == 1);
-    CHECK(scoreGoal(catalog, board, geometric).points == 5);
-    geometric.patterns.front()[2].first = {1, -1};
-    CHECK(scoreGoal(catalog, board, geometric).points == 0);
-    CHECK(goals().size() == 10);
+    Goal campGoal{"ThroughCamp", "Starter cards never count", 5, {}, {throughCamp}};
+    CHECK(scoreGoal(catalog, board, campGoal).groups == 0);
+    CHECK(scoreGoal(catalog, board, campGoal).points == 0);
+    CHECK(board.place(catalog, 2, Side::Back, {2, 2}));
+    const HabitatPattern nonCamp{{
+        {{0, 0}, Symbol::Clay}, {{1, 1}, Symbol::Rain}, {{2, 2}, Symbol::Clay}
+    }};
+    Goal geometric{"Transect", "Three non-starter cards", 5, {}, {nonCamp}};
+    CHECK(scoreGoal(catalog, board, geometric).groups == 0);
+    const HabitatPattern validNonCamp{{
+        {{-1, -1}, Symbol::Clay}, {{1, 1}, Symbol::Rain}, {{2, 2}, Symbol::Clay}
+    }};
+    Goal validGoal{"Valid", "Three non-starter cards", 5, {}, {validNonCamp}};
+    CHECK(scoreGoal(catalog, board, validGoal).groups == 1);
+    CHECK(scoreGoal(catalog, board, validGoal).points == 5);
+    CHECK(baseGoals().size() == 16);
 }

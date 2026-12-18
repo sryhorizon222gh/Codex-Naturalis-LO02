@@ -64,16 +64,10 @@ Gallery::Gallery(QWidget* parent):QWidget(parent)
     filters->setSpacing(11);
     back=new QPushButton("←   返回主菜单");
     filters->addWidget(back);
-    filters->addWidget(new QLabel("卡牌图鉴   /   INDEX"));
-    auto filter=[&](QStringList choices){
-        auto* box=new QComboBox;
-        box->addItems(choices);
-        filters->addWidget(box);
-        return box;
-    };
-    deck=filter({"Original   ·   86 张","Atlas   ·   102 张"});
-    mode=filter({"多人规则","单人规则"});
-    category=filter({"营地    Camp","野外牌    Field","调查牌    Survey","目标牌    Goals"});
+    filters->addWidget(new QLabel("卡牌图鉴   ·   102 张"));
+    category=new QComboBox;
+    category->addItems({"起始牌","资源牌","黄金牌","目标牌"});
+    filters->addWidget(category);
     list=new QListWidget;
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     filters->addWidget(list,1);
@@ -106,7 +100,7 @@ Gallery::Gallery(QWidget* parent):QWidget(parent)
     flip->setObjectName("flip");
     auto* next=new QPushButton("下一张   →");
     for(auto* b:{prev,flip,next}) controls->addWidget(b,1);
-    for(auto* c:{category,mode,deck}) connect(c,&QComboBox::currentIndexChanged,this,&Gallery::rebuild);
+    connect(category,&QComboBox::currentIndexChanged,this,&Gallery::rebuild);
     connect(list,&QListWidget::currentRowChanged,this,[this]{reversed=false;refresh();});
     connect(prev,&QPushButton::clicked,this,[this]{step(-1);});
     connect(next,&QPushButton::clicked,this,[this]{step(1);});
@@ -129,14 +123,11 @@ void Gallery::step(int delta)
 
 void Gallery::rebuild()
 {
-    const bool atlas=deck->currentIndex(),solo=mode->currentIndex();
-    const int old=list->currentRow();
     canvas->card=nullptr;
     canvas->goal=nullptr;
     list->clear();
-    catalog=makeCatalog(atlas,solo);
     if(category->currentIndex()==3) {
-        for(const auto& g:goals(atlas,solo)) list->addItem(QString::fromStdString(g.name));
+        for(const auto& g:baseGoals()) list->addItem(QString::fromStdString(g.name));
     } else {
         for(auto id:catalog.ids(static_cast<Kind>(category->currentIndex()))) {
             auto* row=new QListWidgetItem(QString::fromStdString(catalog.at(id).name),list);
@@ -144,7 +135,7 @@ void Gallery::rebuild()
             row->setToolTip(row->text());
         }
     }
-    list->setCurrentRow(mode==sender()?std::max(0,old):0);
+    list->setCurrentRow(0);
 }
 
 void Gallery::refresh()
@@ -156,13 +147,13 @@ void Gallery::refresh()
     legend->setVisible(!task);
     QString tag;
     if(task) {
-        const auto& g=goals(deck->currentIndex(),mode->currentIndex()).at(row);
+        const auto& g=baseGoals().at(row);
         canvas->goal=&g;
         canvas->card=nullptr;
-        tag="OBJECTIVE";
-        detail->setText(g.patterns.empty() ?
-            "按终局可见符号计分，每凑齐图示数量算一组。\n同一目标内，每个符号只能使用一次。" :
-            QString("按固有生境匹配，图中列出全部 %1 种方向。每张牌在该目标内仅用一次。\n绿色为蕨叶，蓝色为雨水，赭色为岩土，紫色为风。").arg(g.patterns.size()));
+        tag="目标牌";
+        detail->setText(!g.patterns.empty()
+            ? QString("按图示方向和王国排列，不可镜像。起始牌不参与。")
+            : QString("按终局可见符号计分，每凑齐图示数量算一组。\n同一目标内，每个符号只能使用一次。"));
     } else {
         const auto& c=catalog.at(list->currentItem()->data(Qt::UserRole).toInt());
         canvas->goal=nullptr;
@@ -170,11 +161,11 @@ void Gallery::refresh()
         canvas->side=reversed?Side::Back:Side::Front;
         const auto& f=c.face(canvas->side);
         flip->setText(reversed?"看正面   F":"看背面   F");
-        tag=QString("NO. %1    /    %2").arg(c.id,3,10,QChar('0')).arg(reversed?"BACK":"FRONT");
+        tag=QString("第 %1 号    /    %2").arg(c.id,3,10,QChar('0')).arg(reversed?"背面":"正面");
         QStringList symbols;
         for(auto v:f.ports) symbols << art::name(v);
-        detail->setText(QString("生境  %1   ·   中心  %2\n四角    %3")
-            .arg(art::name(c.habitat),f.center==Symbol::Blank?"无":art::name(f.center),symbols.join("   /   ")));
+        detail->setText(QString("王国  %1   ·   中心  %2\n四角    %3")
+            .arg(c.kind==Kind::Base?QString("无"):art::name(c.habitat),art::centers(f),symbols.join("   /   ")));
     }
     caption->setText(QString("%1     ·     %2 / %3").arg(tag).arg(row+1).arg(list->count()));
     canvas->update();
@@ -188,43 +179,34 @@ bool Gallery::check(const QString& snapshots)
             .save(QDir(snapshots).filePath(name+".png"));
     };
     int images=0;
-    for(int a:{0,1}) for(int s:{0,1}) {
-        deck->setCurrentIndex(a);
-        mode->setCurrentIndex(s);
-        for(int type=0;type<4;++type) {
-            category->setCurrentIndex(type);
-            const int expected[4]={a?6:4,a?40:48,a?40:24,a?16:10};
-            if(list->count()!=expected[type]) return false;
-            for(int i=0;i<list->count();++i) {
-                list->setCurrentRow(i);
-                if(canvas->goal) {
-                    if(canvas->goal!=&goals(a,s).at(i) || flip->isVisible()) return false;
-                    if(a && !s && i==9 && !capture("patterns")) return false;
-                    if(!a && !s && i==2 && !capture("multiplayer")) return false;
-                    if(a && s && i==2 && !capture("symbols")) return false;
-                } else {
-                    if(!canvas->card || canvas->side!=Side::Front) return false;
-                    if(a && s && canvas->card->id==74 && !capture("summitSolo")) return false;
-                    if(a && !s && canvas->card->id==74 && !capture("summit")) return false;
-                    if(!a && !s && i==2 && type==2 && !capture("survey")) return false;
-                    const auto front=canvas->grab().toImage();
-                    flip->click();
-                    if(canvas->side!=Side::Back || canvas->grab().toImage()==front) return false;
-                    if(a && !s && i==11 && type==1 && !capture("reverse")) return false;
-                    ++images;
-                }
-                if(canvas->grab().isNull()) return false;
+    const int expected[4]={6,40,40,16};
+    for(int type=0;type<4;++type) {
+        category->setCurrentIndex(type);
+        if(list->count()!=expected[type]) return false;
+        for(int i=0;i<list->count();++i) {
+            list->setCurrentRow(i);
+            if(canvas->goal) {
+                if(canvas->goal!=&baseGoals().at(i) || flip->isVisible()) return false;
+                if(i==6 && !capture("base-pattern")) return false;
+            } else {
+                if(!canvas->card || canvas->side!=Side::Front) return false;
+                if(canvas->card->id==85 && !capture("base-starter")) return false;
+                const auto front=canvas->grab().toImage();
+                flip->click();
+                if(canvas->side!=Side::Back || canvas->grab().toImage()==front) return false;
                 ++images;
             }
-            step(1);
-            if(list->currentRow()!=0) return false;
+            if(canvas->grab().isNull()) return false;
+            ++images;
         }
+        step(1);
+        if(list->currentRow()!=0) return false;
     }
     window()->resize(860,600);
-    mode->setCurrentIndex(0);
+    category->setCurrentIndex(3);
     list->setCurrentRow(9);
     if(!capture("small") || window()->size()!=QSize(860,600)) return false;
     category->setCurrentIndex(2);
     list->setCurrentRow(20);
-    return images==700 && capture("smallCard") && window()->size()==QSize(860,600);
+    return images==188 && capture("smallCard") && window()->size()==QSize(860,600);
 }

@@ -19,7 +19,7 @@ int occurrences(const Game& game)
 void start(Game& game)
 {
     CHECK(!game.setup(0, static_cast<Side>(5), 0));
-    CHECK(game.events().size() == 1);
+    CHECK(game.events().size() == (game.rival() && game.rival()->points ? 2U : 1U));
     while (game.phase() == Phase::Setup) {
         CHECK(game.setup(game.actor(), Side::Back, 0));
     }
@@ -29,7 +29,7 @@ void start(Game& game)
 void stall()
 {
     // Sealed camps leave no possible move even with a full hand and market.
-    const auto original = makeCatalog();
+    const auto original = baseCatalog();
     std::vector<Card> cards;
     for (auto kind : {Kind::Base, Kind::Field, Kind::Survey}) {
         for (auto id : original.ids(kind)) {
@@ -55,12 +55,10 @@ void stall()
 
 void simultaneousTriggers()
 {
-    auto catalog = makeCatalog();
-    auto field = catalog.ids(Kind::Field);
-    auto survey = catalog.ids(Kind::Survey);
-    field.resize(7); // two slots, four dealt, one hidden
-    survey.resize(4);
-    Game game(std::move(catalog), {"A", "B"}, DeckOrder{field, survey}, 31, {1, 1, true});
+    auto catalog = baseCatalog();
+    std::vector<CardId> field{1, 2, 8, 9, 10, 39, 40}; // two slots, four dealt (first cards 10/8 score 1), one hidden
+    std::vector<CardId> survey{41, 42, 43, 44};
+    Game game(std::move(catalog), {"A", "B"}, DeckOrder{field, survey}, 31, RuleConfig{1, true, Opponent::Standard});
     start(game);
     const auto first = game.actor();
     const auto& player = game.activePlayer();
@@ -111,12 +109,10 @@ void simultaneousTriggers()
 void lastSeatTriggers()
 {
     // The last action simultaneously hits the score target, both decks and the cap.
-    auto catalog = makeCatalog();
-    auto field = catalog.ids(Kind::Field);
-    auto survey = catalog.ids(Kind::Survey);
-    field.resize(8);
-    survey.resize(4);
-    Game game(std::move(catalog), {"A", "B"}, DeckOrder{field, survey}, 12, {1, 1, true});
+    auto catalog = baseCatalog();
+    std::vector<CardId> field{1, 2, 3, 8, 9, 10, 39, 40};
+    std::vector<CardId> survey{41, 42, 43, 44};
+    Game game(std::move(catalog), {"A", "B"}, DeckOrder{field, survey}, 12, RuleConfig{1, true, Opponent::Standard});
     start(game);
     for (auto side : {Side::Back, Side::Front}) {
         const auto id = game.activePlayer().hand.front();
@@ -136,23 +132,26 @@ void resourcesAndGoals()
     using S = Symbol;
     Face camp{{S::Fern, S::Rain, S::Track, S::Blank}, S::Wind};
     Face survey{{S::Blank, S::Sketch, S::Blank, S::Blank},
-                S::Clay, 2, Bonus::Evidence, S::Track, 1, 1};
+                S::Clay, 1, Bonus::Evidence, S::Track, {S::Blank, S::Blank}, {1, 1, 0, 0}};
     Face open{{S::Blank, S::Blank, S::Blank, S::Blank}, S::Rain};
+    Face plantOpen{{S::Blank, S::Blank, S::Blank, S::Blank}, S::Fern};
     Catalog catalog({{1, "Base", Kind::Base, S::Wind, {camp, camp}},
                      {2, "Survey", Kind::Survey, S::Fern, {survey, open}},
-                     {3, "Field", Kind::Field, S::Rain, {open, open}}});
+                     {3, "Field", Kind::Field, S::Rain, {open, open}},
+                     {4, "Plant", Kind::Field, S::Fern, {plantOpen, plantOpen}}});
     Board board;
     board.start(catalog, 1, Side::Front);
     const auto lost = board.inspect(catalog, 2, Side::Front, {1, 1});
-    CHECK(lost && lost.points == 2 && count(lost.after, S::Track) == 0);
+    CHECK(lost && lost.points == 0 && count(lost.after, S::Track) == 0);
     const auto placed = board.place(catalog, 2, Side::Front, {-1, -1});
-    CHECK(placed && placed.points == 3);
+    CHECK(placed && placed.points == 1);
     CHECK(count(placed.after, S::Fern) == 0);
     CHECK(count(placed.after, S::Wind) == 1);
     CHECK(board.place(catalog, 3, Side::Back, {1, 1}));
-    CHECK(count(board.visible(catalog), S::Track) == 0 && placed.points == 3);
+    CHECK(count(board.visible(catalog), S::Track) == 0 && placed.points == 1);
+    CHECK(board.place(catalog, 4, Side::Back, {2, 2}));
 
-    HabitatPattern pattern{{{{0, 0}, S::Wind}, {{-1, -1}, S::Fern}, {{1, 1}, S::Rain}}};
+    HabitatPattern pattern{{{{-1, -1}, S::Fern}, {{1, 1}, S::Rain}, {{2, 2}, S::Fern}}};
     const Goal a{"A", "A", 5, {}, {pattern, pattern}};
     const Goal b{"B", "B", 2, {}, {pattern}};
     CHECK(scoreGoal(catalog, board, a).points == 5);
@@ -167,7 +166,7 @@ std::vector<int> simulate(unsigned seed, int count, RuleConfig rules, bool obser
     std::size_t cursor = 0;
     std::vector<int> totals(game.scores().size());
     std::vector<int> trace;
-    for (int step = 0; step < 200; ++step) {
+    for (int step = 0; step < 300; ++step) {
         if (observe) {
             while (cursor < game.events().size()) {
                 const auto& event = game.events()[cursor++];
@@ -226,36 +225,32 @@ std::vector<int> simulate(unsigned seed, int count, RuleConfig rules, bool obser
 
 void revisionTests()
 {
-    auto quick = RuleConfig::quick();
-    CHECK(quick.scoreTarget(false) == 20);
-    quick.atlas = true;
-    CHECK(quick.scoreTarget(false) == 12 && quick.scoreTarget(true) == 20);
-    Game solo({"A"}, 12, quick);
-    Game multi({"A", "B"}, 12, quick);
-    CHECK(solo.objectivesTable()[2].points == 4 && multi.objectivesTable()[2].points == 2);
-    CHECK(solo.catalog().at(74).face(Side::Front).nativeNeeded == 4);
-    CHECK(multi.catalog().at(74).face(Side::Front).nativeNeeded == 3);
+    const auto base = RuleConfig::foundation();
+    CHECK(base.scoreTarget() == 20);
+    CHECK(baseGoals().size() == 16);
 
-    // A mirrored Wet Transect, then both orientations sharing the same camp.
-    const auto& catalog = multi.catalog();
+    // Base 102 diagonal objectives do not accept mirrored orientation.
+    const auto catalog = baseCatalog();
     Board board;
-    board.start(catalog, 18, Side::Back);
-    CHECK(board.place(catalog, 2, Side::Back, {1,-1}));
-    CHECK(board.place(catalog, 36, Side::Back, {-1,1}));
-    CHECK(scoreGoal(catalog, board, multi.objectivesTable()[7]).points == 5);
-    CHECK(scoreGoal(catalog, board, solo.objectivesTable()[7]).points == 0);
-    CHECK(board.place(catalog, 3, Side::Back, {-1,-1}));
-    CHECK(board.place(catalog, 37, Side::Back, {1,1}));
-    CHECK(scoreGoal(catalog, board, multi.objectivesTable()[7]).points == 5);
+    board.start(catalog, 83, Side::Back);
+    CHECK(board.place(catalog, 1, Side::Back, {1, 1}));
+    CHECK(board.place(catalog, 2, Side::Back, {2, 2}));
+    CHECK(board.place(catalog, 3, Side::Back, {3, 3}));
+    CHECK(scoreGoal(catalog, board, baseGoals()[0]).points == 0);
+
     stall();
     simultaneousTriggers();
     lastSeatTriggers();
     resourcesAndGoals();
     for (int count = 1; count <= 4; ++count) {
-        for (auto rules : {RuleConfig::classic(), RuleConfig::quick()}) {
-            for (unsigned seed = 0; seed < 10; ++seed) {
-                CHECK(simulate(seed, count, rules, false) == simulate(seed, count, rules, true));
-            }
+        for (unsigned seed = 0; seed < 10; ++seed) {
+            CHECK(simulate(seed, count, base, false) == simulate(seed, count, base, true));
+        }
+    }
+    for (auto level : {Opponent::Easy, Opponent::Hard}) {
+        const auto rules = RuleConfig::foundation(level);
+        for (unsigned seed = 0; seed < 5; ++seed) {
+            CHECK(simulate(seed, 1, rules, false) == simulate(seed, 1, rules, true));
         }
     }
 }

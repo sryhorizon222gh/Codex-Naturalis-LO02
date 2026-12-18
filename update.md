@@ -1,3 +1,46 @@
+# Codex Naturalis V2.0 · 官方美术、动效、2D 终端与多房间联机整合版 · 2026-12-16
+
+以 `V1.2-beta.2` 零依赖 C++17 规则核心 + Qt 6 Widgets 为底座，在独立目录 `Codex-Naturalis-2026-V2.0` 中完整融合官方原版美术、桌游沉浸式界面与动效、2D 彩色块状字符控制台、以及跨平台多房间 GUI/TUI 联机大厅；同时保留单人 3 档 Tybor、Original 86 / Atlas 102 / Ranger / 快速局扩展与 `V1.2-beta.2` 的全部规则修正与防误触体验。
+
+### 主要新增与升级
+- **官方美术轻量化与校验**：通过 [import_demo_assets.py](tools/import_demo_assets.py) 对照 `data.json` 完成 86 张可打/起始牌 + 16 张目标牌 1:1 映射校验；将 170 个官方资源从 76.75 MB 压缩至 **10.01 MB**（117 张 600×400 JPEG + 轻量 PNG）并通过 `assets/assets.qrc` 嵌入 `canopy_gui.exe`（扩展牌组自动回退 `QPainter` 程序化绘制）。同步在构建与打包脚本中部署 `imageformats/qjpeg.dll`。
+- **桌游桌面、计分轨与全桌俯瞰**：封面页接入官方桌布、Logo 与三张扇形展示卡；棋盘升级为带尺寸缓存的木质桌布与 `availableSpot.png` 落点提示；新增 0–29 实体计分轨（`ScoreBoardWidget`，5 色棋子 + 同分防重叠堆叠 + 随机先手黑棋标）、开局 4 色选色（保持 Base 102 先锁起始面再看目标的官方遮挡顺序）、可滑出/收起的公共牌区（`T` 键，抽牌阶段自动展开，含暗堆牌背王国图与 7 枚官方资源图标）、2–4 人全桌俯瞰视图（`M` 键，点击可切正视角平移缩放），以及设置弹窗（3 档 UI 缩放 + 4 档动画速度）。
+- **对局日志增量动效系统**：按下标增量读取 `Game::events()` 只读对局记录并统一受动画速度控制（关闭档零计时器，满足 `T22`）：计分棋子逐格抛物线跳跃、公共区滑出、手牌区折叠/展开（`H` 键）、手牌 Y 轴拟真翻牌、金卡资源门槛不足左右抖动、落牌弹性落位、`PointsEarned` 金色 `+N 分` 浮标、胜者结算 10 色彩带飘落。
+- **2D 彩色块状字符控制台（TUI）**：`src/console/display.*` 升级为 9×5 块状 2D 动态裁剪棋盘（对角步长 `(6, 3)` 精确叠放），支持 `color`（ANSI 彩色 + Unicode 框线）、`unicode`（单色框线）、`ascii`（纯 7-bit）3 档模式；新增 `boards` 查看全员公开棋盘、`style` 实时切换、`l CARD f|b` 落点编号叠加、`--base` / `--style` 启动参数，真实终端自动启用 UTF-8 与 ANSI VT。
+- **跨平台多房间联机与 GUI 大厅**：将 `src/lan/` 抽离为无 Qt 依赖的 Win32/POSIX 静态库 `canopy_lan`，完整保留原有 `--server` / `--join` 单房协议兼容，并新增 `--hub [PORT]` / `--hub-join HOST [PORT]` 多房间协议与 GUI `OnlinePage`：支持内置一键开服与复制本机局域网 IP、全局昵称唯一、多房间并发、Base 102 与按出牌时序同步的 `publicBoards`（严格隔离私有手牌与秘密目标）、等待房 4 色选色、心跳超时、掉线跳过回合（`Game::skipOfflineTurn`）、同昵称 `rejoin_room` 重连恢复现场、大厅与局内聊天（GUI 与 TUI 互通）。
+
+### 五层解耦架构（LO02 可扩展性）
+1. `canopy_rules`（`src/core/`）：纯 C++17 / STL 零依赖规则内核、纯值状态与 13 种 `GameEvent` 只读对局记录。
+2. `canopy_console`（`src/console/`）：仅依赖 `canopy_rules`，负责 2D 块状字符棋盘与命令行交互。
+3. `canopy_lan`（`src/lan/`）：Win32/POSIX socket 抽象 + `nlohmann/json`，零 Qt 依赖，`CANOPY_GUI=OFF` 同样可用。
+4. `canopy_gui`（`src/gui/`）：Qt 6 Widgets 桌面端与联机大厅，通过 `assets.qrc` 嵌入压缩美术，扩展牌组无缝回退自绘。
+5. `canopy_balance`（`balance/`）：独立多线程平衡模拟与验证工具。
+
+### 实测与验收（2026-12-16）
+| 检查项 | 实测结果 |
+| :--- | :--- |
+| `CANOPY_GUI=ON`（`build-v2`，Release，MinGW GCC + Ninja） | **CTest 17/17 通过**（34.29s），含新增 `v2_regression` 与 `lan_hub` |
+| `CANOPY_GUI=OFF`（`build-v2-nogui`，Release，无 Qt） | **CTest 13/13 通过**（1.74s） |
+| Demo 已知 6 处 Bug 专项回归（`tests/v2_regression.cpp`） | **8/8 断言通过**（85 号卡 3 永久资源、斜线断线不计分、平分比目标总分、随机先手、Base 闭角覆空角、末轮不回退、掉线跳过、2D 渲染 3 档模式） |
+| 绿色发行包（`dist/Codex-Naturalis-V2.0-win64.zip` & `.exe`） | **23.32 MB**，共 52 个文件（含 `canopy_gui.exe`、`canopy_transects.exe`、Qt/MinGW DLL、`qwindows.dll`、`qjpeg.dll` 与许可） |
+| 干净隔离环境解压实测（`%TEMP%`，清空 Qt 变量与开发 `PATH`） | `canopy_gui.exe --check` 退出码 `0`；`canopy_transects.exe --help` 退出码 `0` |
+| 课程源码包预检（`python tools/export_course_zip.py --dry-run`） | **299 个文件，16.99 MB，0 个禁止二进制** |
+
+---
+
+## 历史记录
+
+# Codex Naturalis V1.2-beta.2 · 本地玩法开发版
+
+[差异表与判定依据](玩法差异与验收.md) · [基础开局](shots100/base-start.png) · [多资源](shots100/base-starter.png) · [位置目标](shots100/base-pattern.png)
+
+- 新增基础 102 配置，取本地参考项目的机制数据，沿用 C++ 规则核心和 Qt 自绘界面。未复制 Java 代码、插画或音频。
+- 旧角合法性、永久资源、四界门槛、按物和按角计分、定向目标分别与扩展隔离。基础起始面锁定后才展示手牌和目标。暗堆仅透露牌背王国。
+- 默认图形练习和单人使用标准基础 Tybor，基础支持三档。控制台输入 base 进入，原命令和 LAN 保持兼容。新增 base_rules 与 GUI 基础局测试。
+- 仍未核定跨目标复用、Tybor 缺牌回退、全套实体卡面。未进行新平衡实验、GUI 联机和美术换代。本地构建，未发布。
+
+## 历史记录
+
 # Codex Naturalis V1.2-beta.1
 
 ## 主分支更新
@@ -143,7 +186,7 @@ Link 的正面得分为 1 加本次覆盖角数，Summit 正面要求三个本�
 - 同一位置目标内选取互不重叠的最大组合，不同目标独立计分。多人先比较总分，再比较目标得分，仍相同则共享胜利。Ranger 沿用原单人平局规则。
 - [Game::events()](src/core/game.hpp) 提供按提交顺序追加的只读事件序列。消费者保存下一个下标，动作完成后按下标读取新增事件，不跨动作持有元素引用。事件保留到本局销毁，不写磁盘。
 - GameStarted、CampPlaced、CardPlaced、CornerCovered、ResourceChanged、PointsEarned、CardDrawn、PlayerRested、TurnChanged、EndTriggered、FinalRoundStarted、GameFinished 分别记录开局、营地、落牌、覆盖、资源变化、得分、补牌、休整、行动者变化、终局触发、最后一轮与结算。非法动作不追加事件。
-- CardDrawn 只含座位和来源，不含暗抽牌号。手牌和秘密目标仍通过各座位的私有状态获取。联机继续使用服务端快照，未广播事件流。事件接口尚未接入动画、成就或回放文件。
+- CardDrawn 只含座位和来源，不含暗抽牌号。手牌和秘密目标仍通过各座位的私有状态获取。联机继续使用服务端快照，未广播事件序列。事件接口尚未接入动画、成就或回放文件。
 
 ## 开一局
 

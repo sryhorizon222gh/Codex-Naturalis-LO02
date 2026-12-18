@@ -4,7 +4,6 @@
 #include <random>
 #include <set>
 #include <stdexcept>
-#include <tuple>
 #include <utility>
 
 namespace canopy {
@@ -80,6 +79,14 @@ bool Market::canDraw() const
     });
 }
 
+std::optional<Symbol> Market::topKingdom(const Catalog& catalog,Kind kind) const
+{
+    if (kind!=Kind::Field && kind!=Kind::Survey) return std::nullopt;
+    const auto& deck=rows_[kind==Kind::Field?0:1].deck;
+    if(deck.empty()) return std::nullopt;
+    return catalog.at(deck.back()).habitat;
+}
+
 bool Market::decksEmpty() const
 {
     return rows_[0].deck.empty() && rows_[1].deck.empty();
@@ -117,37 +124,6 @@ std::optional<CardId> Market::draw(Source source)
     const auto chosen = slot;
     slot = takeTop(row.deck);
     return chosen;
-}
-
-std::optional<Source> chooseRivalDraw(const Catalog& catalog, const Market& market,
-                                      const Rival& rival)
-{
-    std::optional<Source> best;
-    std::tuple<int, bool> bestPreference{};
-    for (const auto source : drawSources) {
-        const auto visible = market.visible(source);
-        if (!visible) {
-            continue;
-        }
-        const auto& card = catalog.at(*visible);
-        const auto habitat = static_cast<std::size_t>(card.habitat);
-        const auto preference = std::make_tuple(rival.habitatVisits.at(habitat),
-                                                card.kind != Kind::Survey);
-        if (!best || preference < bestPreference) {
-            bestPreference = preference;
-            best = source;
-        }
-    }
-    if (best && std::get<0>(bestPreference) < 2) {
-        return best;
-    }
-
-    for (const auto source : {Source::FieldDeck, Source::SurveyDeck}) {
-        if (market.canDraw(source)) {
-            return source;
-        }
-    }
-    return best;
 }
 
 }  // namespace canopy

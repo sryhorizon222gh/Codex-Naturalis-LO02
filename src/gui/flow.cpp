@@ -1,9 +1,14 @@
 #include "table.hpp"
+#include "assets.hpp"
 #include "cardart.hpp"
+#include "effects.hpp"
+#include "fulltable.hpp"
+#include "scoreboard.hpp"
 #include <QBoxLayout>
 #include <QButtonGroup>
 #include <QLabel>
 #include <QPushButton>
+#include <QShortcut>
 #include <QStackedWidget>
 #include <QToolTip>
 #include <algorithm>
@@ -43,7 +48,7 @@ QPushButton* action(QBoxLayout* box,QString text)
 }
 QString requirement(const Goal& g)
 {
-    if(!g.patterns.empty()) return QString("按图排列三张生境牌，%1 种方向均可").arg(g.patterns.size());
+    if(!g.patterns.empty()) return QString("按图示方向排列三张王国牌，不可镜像");
     QStringList parts;
     for(int i=0;i<7;++i) if(g.required[i]) parts<<art::name(Symbol(i))+" × "+QString::number(g.required[i]);
     return parts.join("   ");
@@ -69,16 +74,43 @@ void Table::buildPages()
     openingTitle=line(bar,{},18);
     bar->setStretch(0,1);
     connect(action(bar,"暂停"),&QPushButton::clicked,this,&Table::escape);
-    connect(action(bar,"看牌"),&QPushButton::clicked,this,[this]{inspect(0);});
+    openingInspect=action(bar,"看牌");
+    connect(openingInspect,&QPushButton::clicked,this,[this]{inspect(0);});
     connect(action(bar,"玩法指南"),&QPushButton::clicked,this,&Table::guide);
     publicNames=line(setup);
+    auto* colorRow=new QHBoxLayout;
+    colorRow->addStretch();
+    auto* colorLbl=new QLabel("棋子颜色：");
+    colorLbl->setStyleSheet("font-size:14px;font-weight:bold;color:#785129;");
+    colorRow->addWidget(colorLbl);
+    auto* colorGroup=new QButtonGroup(opening);
+    const char* colorNames[]{"红","蓝","绿","黄"};
+    for(int i=0;i<4;++i) {
+        auto* cb=colorButtons[i]=new QPushButton(colorNames[i]);
+        cb->setCheckable(true);
+        cb->setCursor(Qt::PointingHandCursor);
+        cb->setStyleSheet("QPushButton {min-height:28px;padding:2px 10px;border:2px solid #cbbd99;border-radius:14px;background:#fffaf0;}"
+                          "QPushButton:checked {border-color:#b47822;background:#ffdc86;font-weight:bold;}"
+                          "QPushButton:disabled {opacity:0.4;color:#999;}");
+        if(auto tok=art::tokenPixmap(i); !tok.isNull()) {
+            cb->setIcon(QIcon(tok)); cb->setIconSize({20,20});
+        }
+        colorGroup->addButton(cb,i);
+        colorRow->addWidget(cb);
+    }
+    connect(colorGroup,&QButtonGroup::idClicked,this,[this](int id){
+        if(game) playerColors[game->actor()%4]=id;
+    });
+    colorRow->addStretch();
+    setup->addLayout(colorRow);
     auto* body=new QHBoxLayout;
     setup->addLayout(body,1);
     auto* choices=new QVBoxLayout;
     body->addLayout(choices,3);
     for(int row=0;row<2;++row) {
         choices->addStretch();
-        line(choices,row?"02    保留一张秘密目标":"01    选择营地面    /    左正面  ·  右背面",18);
+        auto* heading=line(choices,row?"02    保留一张秘密目标":"01    选择营地面    /    左正面  ·  右背面",18);
+        if(row) goalHeading=heading;
         auto* pair=new QHBoxLayout;
         choices->addLayout(pair);
         auto* group=new QButtonGroup(opening);
@@ -93,14 +125,16 @@ void Table::buildPages()
         }
         connect(group,&QButtonGroup::idClicked,this,[this,row](int i){
             (row?goalChoice:campChoice)=i;
-            confirm->setEnabled(goalChoice>=0 && campChoice>=0);
+            confirm->setEnabled(campChoice>=0 && (goalChoice>=0 || camps[0]->isEnabled()));
         });
     }
+    starterHint=line(choices);
+    starterHint->setWordWrap(true);
     choices->addStretch();
     auto* cards=new QVBoxLayout;
     body->addLayout(cards,1);
     cards->addStretch();
-    line(cards,"起始手牌",18);
+    handHeading=line(cards,"起始手牌",18);
     for(auto& l:initial) l=line(cards);
     cards->addStretch();
     confirm=action(setup,"确认营地与秘密目标");
@@ -116,24 +150,37 @@ void Table::buildPages()
     columns->addLayout(list);
     for(int i=0;i<4;++i) {
         auto* b=ranks[i]=action(list,"");
-        b->setFixedWidth(312);
-        b->setStyleSheet("QPushButton {min-height:64px;font-size:13px;} QPushButton:checked {background:#175445;color:#fff6de;}");
+        b->setFixedWidth(256);
+        b->setIconSize({26,26});
+        b->setStyleSheet("QPushButton {min-height:60px;font-size:13px;text-align:left;padding-left:10px;} QPushButton:checked {background:#175445;color:#fff6de;}");
         b->setCheckable(true);
         connect(b,&QPushButton::clicked,this,[this,i]{observe(seats[i]);});
     }
     list->addStretch();
+    overviewScoreBoard=new ScoreBoardWidget;
+    overviewScoreBoard->setMinimumWidth(145);
+    overviewScoreBoard->setMaximumWidth(195);
+    columns->addWidget(overviewScoreBoard);
     auto* right=new QVBoxLayout;
     columns->addLayout(right,1);
     observed=line(right,{},16);
     observed->setWordWrap(true);
-    observer=new BoardView;
-    right->addWidget(observer,1);
+    opponentBoard=new BoardView;
+    right->addWidget(opponentBoard,1);
     botStats=line(right,{},20);
     botStats->setStyleSheet("background:#103e37;color:#fff1c5;font-size:18px;border-radius:8px;");
     right->setStretchFactor(botStats,1);
     observeFit=action(list,"适应全局");
-    connect(observeFit,&QPushButton::clicked,observer,&BoardView::fit);
+    connect(observeFit,&QPushButton::clicked,opponentBoard,&BoardView::fit);
     backButton(board);
+
+    fullTablePage=new FullTableView;
+    screens->addWidget(fullTablePage);
+    fullTablePage->inspectSeat=[this](std::size_t seat){ showStandings(); observe(seat); };
+    fullTablePage->closeView=[this]{ screens->setCurrentIndex(0); };
+    auto* ftKey=new QShortcut(QKeySequence(Qt::Key_M),fullTablePage);
+    ftKey->setAutoRepeat(false);
+    connect(ftKey,&QShortcut::activated,this,[this]{ screens->setCurrentIndex(0); });
 
     auto* objectives=page(goalsPage);
     line(objectives,"目标进度",24);
@@ -168,6 +215,7 @@ void Table::buildPages()
     returnHome=action(end,"返回主菜单");
     returnHome->setObjectName("bright");
     connect(returnHome,&QPushButton::clicked,exitGame,&QPushButton::click);
+    confetti=new ui::ConfettiOverlay(finishPage);
 }
 
 void Table::showOpening()
@@ -202,11 +250,52 @@ void Table::showOpening()
     }
     campChoice=goalChoice=-1;
     confirm->setEnabled(false);
+    const std::size_t actor=game->actor();
+    std::array<bool,4> taken{};
+    for(std::size_t s=0;s<actor;++s) taken[playerColors[s]%4]=true;
+    if(taken[playerColors[actor]%4]) {
+        for(int c=0;c<4;++c) if(!taken[c]) { playerColors[actor]=c; break; }
+    }
+    for(int c=0;c<4;++c) {
+        colorButtons[c]->setEnabled(!taken[c]);
+        colorButtons[c]->setChecked(playerColors[actor]==c);
+    }
+    revealOpening(false);
     screens->setCurrentWidget(opening);
+}
+
+void Table::revealOpening(bool reveal)
+{
+    starterHint->setVisible(!reveal);
+    if(!reveal) {
+        const auto& camp=game->catalog().at(game->activePlayer().camp);
+        QStringList lines;
+        for(auto side:{Side::Front,Side::Back}) {
+            const auto& f=camp.face(side);
+            QStringList corners;
+            for(auto s:f.ports) corners<<art::name(s);
+            lines<<(side==Side::Front?"正面":"背面")+QString("  ·  中心  ")+art::centers(f)
+                +"\n左上起顺时针    "+corners.join(" / ");
+        }
+        starterHint->setText(lines.join("\n\n")+"\n\n中心资源一直保留。角被盖住后，上面的资源就不算了。");
+    }
+    goalHeading->setVisible(reveal);
+    handHeading->setVisible(reveal);
+    publicNames->setVisible(reveal);
+    for(auto* l:initial) l->setVisible(reveal);
+    for(auto* b:offers) b->setVisible(reveal);
+    for(auto* b:camps) b->setEnabled(!reveal);
+    openingInspect->setEnabled(reveal);
+    confirm->setText(reveal?"确认营地与秘密目标":"锁定起始牌，再看手牌和目标");
 }
 
 void Table::confirmOpening()
 {
+    if(campChoice>=0 && camps[0]->isEnabled()) {
+        revealOpening(true);
+        confirm->setEnabled(false);
+        return;
+    }
     if(campChoice<0 || goalChoice<0 || game->phase()!=Phase::Setup) return;
     if(!game->setup(game->actor(),campChoice?Side::Back:Side::Front,goalChoice)) return;
     if(game->rival()) showBoard(true);
@@ -229,10 +318,14 @@ void Table::showStandings()
         const auto& s=scores[seats[i]];
         if(i && s.immediate!=scores[seats[i-1]].immediate) rank=int(i)+1;
         auto title=seatName(seats[i],s.name);
-        if(ranks[i]->fontMetrics().horizontalAdvance(title)>286) title.insert(14,"\n");
+        const bool isBot=game->rival() && seats[i]==1;
+        if(!isBot && seats[i]==game->firstPlayer()) title="★ "+title;
+        if(ranks[i]->fontMetrics().horizontalAdvance(title)>200) title.insert(12,"\n");
+        ranks[i]->setIcon(QIcon(art::tokenPixmap(playerColors[seats[i]%4])));
         ranks[i]->setText(title.replace("&","&&")+
             QString("\n第 %1 名    ·    %2 分").arg(rank).arg(s.immediate));
     }
+    refreshScoreBoards(false);
     screens->setCurrentWidget(overview);
     observe(seats[0]==game->actor()?seats[1]:seats[0]);
 }
@@ -241,7 +334,7 @@ void Table::observe(std::size_t seat)
 {
     for(int i=0;i<4;++i) ranks[i]->setChecked(seats[i]==seat);
     bool bot=game->rival() && seat==1;
-    observer->setVisible(!bot);
+    opponentBoard->setVisible(!bot);
     observeFit->setVisible(!bot);
     botStats->setVisible(bot);
     if(bot) {
@@ -249,15 +342,14 @@ void Table::observe(std::size_t seat)
         observed->setText("自动对手按收集规则行动，没有铺牌棋盘");
         QStringList counts;
         for(int i=0;i<4;++i) counts<<art::name(Symbol(i))+"  "+QString::number(rival.habitatVisits[i]);
-        botStats->setText(QString("%1    /    %2 分\n\n生境收集\n\n%3\n\n%4")
-            .arg(game->isTybor()?"Tybor":"Ranger").arg(rival.points).arg(counts.join("    "))
-            .arg(game->isTybor()?"达成计分条件的调查牌直接得分":QString("已含多样性奖励 %1 分").arg(rival.diversityPoints)));
-        observer->scene()->clear();
+        botStats->setText(QString("Tybor    /    %1 分\n\n王国收集\n\n%2\n\n达成条件的黄金牌直接得分")
+            .arg(rival.points).arg(counts.join("    ")));
+        opponentBoard->scene()->clear();
     } else {
         const auto& p=game->playerAt(seat);
         observed->setText(seatName(seat,p.name)+"    /    公开棋盘    ·    只读");
         overview->layout()->activate();
-        observer->load(*game,seat,true);
+        opponentBoard->load(*game,seat,true);
     }
 }
 
@@ -300,11 +392,10 @@ void Table::finish()
     switch(*game->endReason()) {
         case EndReason::ScoreTarget:reason="达到收尾分数";break;
         case EndReason::EmptyDecks:reason="两个牌堆已空";break;
-        case EndReason::RoundLimit:reason="达到轮数上限";break;
         case EndReason::Stalemate:reason="全轮无进展";break;
     }
     summaryLine->setText(QString("第 %1 轮    /    %2    ·    ").arg(game->round()).arg(reason)+
-        (game->isTybor()?"平分时 Tybor 获胜":game->rival()?"总分相同则并列":"总分相同先比较目标分，再相同则并列"));
+        (game->rival()?"平分时 Tybor 获胜":"总分相同先比较目标分，再相同则并列"));
     for(std::size_t i=0;i<result.rows.size();++i) {
         const auto& r=result.rows[i];
         bool bot=game->rival() && i==1;
@@ -315,9 +406,16 @@ void Table::finish()
         }
         rows<<seatName(i,r.name)+QString("      即时 %1    +    %2 %3    =    %4 分")
             .arg(r.immediate).arg(bot?"奖励":"目标").arg(r.goalPoints()).arg(r.total())+"\n"+
-            (bot?(game->isTybor()?"Tybor 仅累计直接得分和起始分":"Ranger 奖励来自生境多样性"):goals.join("      "));
+            (bot?"Tybor 仅累计直接得分和起始分":goals.join("      "));
     }
     details->setText(rows.join("\n\n"));
+    refreshScoreBoards(true,true);
     screens->setCurrentWidget(finishPage);
+    bool humanWon=false;
+    for(auto w:result.winners) if(!(game->rival() && w==1)) humanWon=true;
+    if(confetti) {
+        if(humanWon) confetti->start();
+        else confetti->stop();
+    }
 }
 

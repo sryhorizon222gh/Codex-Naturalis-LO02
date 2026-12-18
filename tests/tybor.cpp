@@ -10,13 +10,13 @@ using namespace canopy;
 
 namespace {
 
-void atlasCards()
+void baseCards()
 {
-    const auto catalog = makeCatalog(true);
+    const auto catalog = baseCatalog();
     CHECK(catalog.ids(Kind::Base).size() == 6);
     CHECK(catalog.ids(Kind::Field).size() == 40);
     CHECK(catalog.ids(Kind::Survey).size() == 40);
-    CHECK(goals(true).size() == 16);
+    CHECK(baseGoals().size() == 16);
     std::set<std::string> names;
     for (auto kind : {Kind::Field, Kind::Survey}) {
         std::array<int, 4> perHabitat{};
@@ -31,58 +31,59 @@ void atlasCards()
         for (int count : perHabitat) CHECK(count == 10);
     }
     Board board;
-    board.start(catalog, catalog.ids(Kind::Base).front(), Side::Back);
+    board.start(catalog, 83, Side::Back);
     for (int i = 1; i <= 4; ++i) {
-        CHECK(board.place(catalog, catalog.ids(Kind::Field).at(i), Side::Back, {i, i}));
+        CHECK(board.place(catalog, i, Side::Back, {i, i}));
     }
     bool checked = false;
     for (auto id : catalog.ids(Kind::Survey)) {
         if (catalog.at(id).face(Side::Front).bonus != Bonus::Corners) continue;
         for (const auto& preview : board.previews(catalog, id, Side::Front)) {
-            CHECK(preview.second.points == 1 + static_cast<int>(preview.second.covered.size()));
+            CHECK(preview.second.points == 2 * static_cast<int>(preview.second.covered.size()));
             checked = true;
         }
     }
     CHECK(checked);
-    CHECK(scoreGoal(catalog, board, goals(true).at(10)).points >= 2);
+    CHECK(scoreGoal(catalog, board, baseGoals().at(8)).points >= 2);
 }
 
 void decisions()
 {
-    const auto catalog = makeCatalog(true);
-    const auto fields = catalog.ids(Kind::Field);
-    const auto surveys = catalog.ids(Kind::Survey);
-    const auto fern = fields.at(0);
-    const auto survey = surveys.at(0);
-    const auto summit = surveys.at(27);
-    CHECK(catalog.at(summit).face(Side::Front).points == 5);
-    const PublicGoals unrelated{11, 12};
+    const auto catalog = baseCatalog();
+    const CardId plant = 11;
+    const CardId plant2 = 12;
+    const CardId plantGold = 57;   // 3 Plant -> 3 pts
+    const CardId plantGold2 = 58;  // 3 Plant -> 3 pts
+    const CardId five = 60;        // 5 Plant -> 5 pts
+    const CardId fungiQuill = 41;  // 2 Fungi + 1 Animal -> 1 pt per Quill
+    CHECK(catalog.at(five).face(Side::Front).points == 5);
+    const PublicGoals unrelated{8, 10};  // Fungi 3, Animal 3
     Rival rival;
-    rival.habitatVisits[0] = 1;
-    Market market(catalog, {{fields.at(11), fern}, {survey, surveys.at(1)}});
+    rival.habitatVisits[0] = 2;  // 2 Plant
+    Market market(catalog, {{plant2, plant}, {plantGold2, plantGold}});
     auto left = takeColumn(catalog, market, rival, unrelated, false);
-    CHECK(left && left->decision == Decision::Field && left->card == fern);
+    CHECK(left && left->decision == Decision::Field && left->card == plant);
     auto right = takeColumn(catalog, market, rival, unrelated, true);
-    CHECK(right && right->decision == Decision::Score && right->points == 2);
-    CHECK(rival.points == 2 && rival.drafted.size() == 1);
-    CHECK(rival.habitatVisits[0] == 2);
-    CHECK(market.visible(Source::FieldB) == fields.at(11));
+    CHECK(right && right->decision == Decision::Score && right->points == 3);
+    CHECK(rival.points == 3 && rival.drafted.size() == 1);
+    CHECK(rival.habitatVisits[0] == 3);
+    CHECK(market.visible(Source::FieldB) == plant2);
 
     auto pick = [&](CardId id, const PublicGoals& goals, bool hasField) {
         Rival r;
         DeckOrder decks{{}, {id}};
-        if (hasField) decks.field.push_back(fern);
+        if (hasField) decks.field.push_back(plant);
         Market m(catalog, decks);
         const auto move = takeColumn(catalog, m, r, goals, false);
         CHECK(move && move->points == 0 && r.drafted.size() == 1);
         return move->decision;
     };
-    CHECK(pick(summit, {10, 11}, true) == Decision::Five);
-    CHECK(pick(survey, {10, 11}, true) == Decision::Objective);
-    CHECK(pick(survey, {3, 11}, true) == Decision::Objective);
-    CHECK(pick(survey, unrelated, true) == Decision::Field);
-    CHECK(pick(survey, unrelated, false) == Decision::Fallback);
-    Market onlyField(catalog, {{fern}, {}});
+    CHECK(pick(five, {9, 8}, true) == Decision::Five);
+    CHECK(pick(plantGold, {9, 8}, true) == Decision::Objective);
+    CHECK(pick(fungiQuill, {15, 10}, true) == Decision::Objective);
+    CHECK(pick(plantGold, unrelated, true) == Decision::Field);
+    CHECK(pick(plantGold, unrelated, false) == Decision::Fallback);
+    Market onlyField(catalog, {{plant}, {}});
     CHECK(takeColumn(catalog, onlyField, rival, unrelated, false));
     CHECK(!takeColumn(catalog, onlyField, rival, unrelated, false));
     CHECK(tyborWinner(20, 20) == 1 && tyborWinner(21, 20) == 0 && tyborWinner(19, 20) == 1);
@@ -94,7 +95,7 @@ void tiedGame()
     using S = Symbol;
     const Face blank{{S::Blank, S::Blank, S::Blank, S::Blank}};
     Face expensive = blank;
-    expensive.nativeNeeded = 10;
+    expensive.cost = {10, 10, 10, 10};
     std::vector<Card> cards{{1, "Camp", Kind::Base, S::Fern, {blank, blank}}};
     DeckOrder decks;
     for (int i = 0; i < 8; ++i) {
@@ -105,7 +106,7 @@ void tiedGame()
         cards.push_back({i, "Survey", Kind::Survey, S::Fern, {expensive, blank}});
         decks.survey.push_back(i);
     }
-    Game game(Catalog(std::move(cards)), {"Player"}, decks, 7, RuleConfig::tybor(Opponent::Standard));
+    Game game(Catalog(std::move(cards)), {"Player"}, decks, 7, RuleConfig::foundation(Opponent::Standard));
     CHECK(game.setup(0, Side::Back, 0));
     for (int i = 1; i <= 2; ++i) {
         CHECK(game.place(0, game.activePlayer().hand.front(), Side::Back, {i, i}));
@@ -126,9 +127,9 @@ void tiedGame()
 
 void fullGame(Opponent difficulty, unsigned seed)
 {
-    const auto rules = RuleConfig::tybor(difficulty);
+    const auto rules = RuleConfig::foundation(difficulty);
     Game game({"Player"}, seed, rules);
-    CHECK(game.isTybor() && game.actor() == 0);
+    CHECK(game.rival() && game.actor() == 0);
     const auto& rival = *game.rival();
     const auto n = difficulty == Opponent::Easy ? 2U : 4U;
     CHECK(rival.drafted.size() == n);
@@ -139,7 +140,7 @@ void fullGame(Opponent difficulty, unsigned seed)
     CHECK(game.setup(0, Side::Back, 0));
     std::ostringstream commands;
     commands << (difficulty == Opponent::Easy ? "easy" : difficulty == Opponent::Hard ? "hard" : "tybor")
-             << "\nPlayer\nb 1\n";
+             << "\nPlayer\nb\n1\n";
     int rounds = 0;
     while (game.phase() != Phase::Finished) {
         CHECK(++rounds < 40);
@@ -181,7 +182,7 @@ void fullGame(Opponent difficulty, unsigned seed)
 
 void tyborTests()
 {
-    atlasCards();
+    baseCards();
     decisions();
     tiedGame();
     for (auto level : {Opponent::Easy, Opponent::Standard, Opponent::Hard}) {

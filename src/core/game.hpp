@@ -13,7 +13,7 @@ namespace canopy {
 
 enum class Phase { Setup, Place, Draw, Rival, Finished };
 enum class RoundStage { Regular, Closing, Final };
-enum class EndReason { RoundLimit, ScoreTarget, EmptyDecks, Stalemate };
+enum class EndReason { ScoreTarget, EmptyDecks, Stalemate };
 
 // Public stream only. Hidden draws carry a source, never the card ID.
 // Private hands and goals remain in the seat-specific state.
@@ -72,7 +72,7 @@ struct Result {
     std::vector<std::size_t> winners;
 };
 
-std::vector<std::size_t> winners(const std::vector<ResultRow>& rows, bool solo);
+std::vector<std::size_t> winners(const std::vector<ResultRow>& rows);
 
 class Game {
 public:
@@ -84,11 +84,11 @@ public:
     ActionResult place(std::size_t actor, CardId card, Side side, Coord where);
     ActionResult draw(std::size_t actor, Source source);
     ActionResult rest(std::size_t actor);
+    ActionResult skipOfflineTurn(std::size_t actor);
     ActionResult playRival();
     bool canRest() const;
     bool drawAllowed() const { return stage_ != RoundStage::Final || rules_.drawOnFinalRound; }
-    bool isTybor() const { return rules_.opponent != Opponent::Ranger; }
-    const std::vector<Goal>& objectivesTable() const { return goals(rules_.atlas, rival_.has_value()); }
+    const std::vector<Goal>& objectivesTable() const { return baseGoals(); }
     const RuleConfig& rules() const { return rules_; }
     const std::vector<GameEvent>& events() const { return events_; }
 
@@ -102,6 +102,7 @@ public:
     Phase phase() const { return phase_; }
     RoundStage stage() const { return stage_; }
     int round() const { return round_; }
+    std::size_t firstPlayer() const { return first_; }
     std::size_t actor() const { return actor_; }
     std::optional<EndReason> endReason() const { return endReason_; }
     const std::optional<Result>& result() const { return result_; }

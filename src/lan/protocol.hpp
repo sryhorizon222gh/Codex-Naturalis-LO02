@@ -9,8 +9,8 @@ namespace canopy::lan {
 
 using Json = nlohmann::json;
 
-inline constexpr std::size_t maxRequestSize = 4096;
-inline constexpr std::size_t maxResponseSize = 128 * 1024;
+inline constexpr std::size_t maxRequestSize = 8192;
+inline constexpr std::size_t maxResponseSize = 512 * 1024;
 
 inline constexpr std::array<const char*, 6> sourceKeys{
     "FieldA", "FieldB", "FieldDeck", "SurveyA", "SurveyB", "SurveyDeck"

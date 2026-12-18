@@ -64,7 +64,8 @@ GoalScore scoreGoal(const Catalog& catalog, const Board& board, const Goal& goal
                     const auto& [offset, habitat] = pattern[i];
                     match[i] = {placed.first.x + offset.x, placed.first.y + offset.y};
                     const auto tile = board.tiles().find(match[i]);
-                    if (tile == board.tiles().end() || catalog.at(tile->second.card).habitat != habitat) {
+                    if (tile == board.tiles().end() ||
+                        catalog.at(tile->second.card).kind == Kind::Base || catalog.at(tile->second.card).habitat != habitat) {
                         valid = false;
                         break;
                     }
@@ -78,59 +79,6 @@ GoalScore scoreGoal(const Catalog& catalog, const Board& board, const Goal& goal
         groups = maxDisjointMatches({matches.begin(), matches.end()});
     }
     return {goal.name, groups, groups * goal.points};
-}
-
-const std::vector<Goal>& goals(bool atlas, bool solo)
-{
-    using S = Symbol;
-    static const auto build = [](bool single) {
-        std::vector<Goal> list{
-            {"Understory", "One Fern and one Rain per group", 1, {1, 1, 0, 0, 0, 0, 0}, {}},
-            {"Dry Air", "One Clay and one Wind per group", 1, {0, 0, 1, 1, 0, 0, 0}, {}},
-            {"Four Habitats", "One of each habitat per group", 2, {1, 1, 1, 1, 0, 0, 0}, {}},
-            {"Field Record", "One Track and one Sketch per group", 3, {0, 0, 0, 0, 1, 1, 0}, {}},
-            {"Listening Posts", "Two Calls and one Wind per group", 3, {0, 0, 0, 1, 0, 0, 2}, {}},
-            {"Rain Prints", "Two Rain and one Track per group", 3, {0, 2, 0, 0, 1, 0, 0}, {}},
-            {"Clay Palette", "One Clay and two Sketches per group", 3, {0, 0, 1, 0, 0, 2, 0}, {}},
-            {"Wet Transect", "Fern at Rain's NW and Clay at Rain's SE", 5, {},
-                {HabitatPattern{{{{0, 0}, S::Rain}, {{-1, -1}, S::Fern}, {{1, 1}, S::Clay}}}}},
-            {"Wind Fork", "Clay at Wind's NE and Rain at Wind's SE", 5, {},
-                {HabitatPattern{{{{0, 0}, S::Wind}, {{1, -1}, S::Clay}, {{1, 1}, S::Rain}}}}},
-            {"Fern Arc", "Wind and Rain on Fern's two upper or two lower corners", 5, {},
-                {HabitatPattern{{{{0, 0}, S::Fern}, {{-1, -1}, S::Wind}, {{1, -1}, S::Rain}}},
-                 HabitatPattern{{{{0, 0}, S::Fern}, {{1, 1}, S::Wind}, {{-1, 1}, S::Rain}}}}}
-        };
-        if (single) {
-            list[0].points = list[1].points = 2;
-            list[2].points = 4;
-            return list;
-        }
-        for (auto& goal : list) {
-            if (goal.patterns.empty()) continue;
-            const auto originals = goal.patterns;
-            for (auto pattern : originals) {
-                for (auto& part : pattern) part.first.x = -part.first.x;
-                goal.patterns.push_back(pattern);
-            }
-            goal.description += " (left-right mirrors also count)";
-        }
-        return list;
-    };
-    static const auto extend = [](std::vector<Goal> all) {
-        all.push_back({"Fern Bank", "Three Fern", 2, {3}, {}});
-        all.push_back({"Rain Gauge", "Three Rain", 2, {0, 3}, {}});
-        all.push_back({"Clay Bed", "Three Clay", 2, {0, 0, 3}, {}});
-        all.push_back({"Wind Map", "Three Wind", 2, {0, 0, 0, 3}, {}});
-        all.push_back({"Expedition", "Track, Sketch and Call", 3, {0, 0, 0, 0, 1, 1, 1}, {}});
-        all.push_back({"Echo", "Two Calls", 2, {0, 0, 0, 0, 0, 0, 2}, {}});
-        return all;
-    };
-    static const auto catalog = build(false);
-    static const auto extended = extend(catalog);
-    static const auto originalSolo = build(true);
-    static const auto atlasSolo = extend(originalSolo);
-    if (solo) return atlas ? atlasSolo : originalSolo;
-    return atlas ? extended : catalog;
 }
 
 }  // namespace canopy
