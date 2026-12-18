@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CodexNaturalis VERSION 2.0.0 LANGUAGES CXX)
+project(CodexNaturalis VERSION 3.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,116 +7,41 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 function(enable_project_warnings target)
     if(MSVC)
-        target_compile_options(${target} PRIVATE /W4 /permissive-)
+        target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
     elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 endfunction()
 
-add_library(canopy_rules src/core/base.cpp src/core/cards.cpp src/core/board.cpp src/core/scoring.cpp
-                         src/core/tybor.cpp src/core/market.cpp src/core/game.cpp)
-target_include_directories(canopy_rules PUBLIC src)
-enable_project_warnings(canopy_rules)
+add_library(codex_core STATIC
+    src/core/board.cpp
+    src/core/card.cpp
+    src/core/factory.cpp
+    src/core/game.cpp
+    src/core/market.cpp
+    src/core/objective.cpp
+    src/core/player.cpp
+    src/core/rival.cpp
+    src/core/types.cpp
+)
+target_include_directories(codex_core PUBLIC src)
+enable_project_warnings(codex_core)
 
-add_library(canopy_console src/console/console.cpp src/console/display.cpp)
-target_link_libraries(canopy_console PUBLIC canopy_rules)
-enable_project_warnings(canopy_console)
+add_library(codex_console STATIC src/console/display.cpp src/console/console.cpp)
+target_link_libraries(codex_console PUBLIC codex_core)
+enable_project_warnings(codex_console)
 
-find_package(Threads REQUIRED)
-add_library(canopy_lan src/lan/tcp.cpp src/lan/hub_server.cpp src/lan/hub_client.cpp)
-target_include_directories(canopy_lan SYSTEM PRIVATE third_party)
-target_link_libraries(canopy_lan PUBLIC canopy_rules PRIVATE canopy_console Threads::Threads)
-enable_project_warnings(canopy_lan)
-if(WIN32)
-    target_compile_definitions(canopy_lan PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_link_libraries(canopy_lan PRIVATE ws2_32)
-endif()
-
-add_executable(canopy_transects src/console/main.cpp src/lan/server.cpp src/lan/client.cpp)
-target_include_directories(canopy_transects SYSTEM PRIVATE third_party)
-target_link_libraries(canopy_transects PRIVATE canopy_console canopy_lan)
-enable_project_warnings(canopy_transects)
-if(WIN32 AND MINGW)
-    target_link_options(canopy_transects PRIVATE -static)
-endif()
+add_executable(codex_naturalis src/console/main.cpp)
+target_link_libraries(codex_naturalis PRIVATE codex_console)
+enable_project_warnings(codex_naturalis)
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(base_tests tests/base.cpp)
-    target_link_libraries(base_tests PRIVATE canopy_console)
-    enable_project_warnings(base_tests)
-    add_test(NAME base_rules COMMAND base_tests)
-    add_executable(v2_regression_tests tests/v2_regression.cpp)
-    target_link_libraries(v2_regression_tests PRIVATE canopy_console)
-    enable_project_warnings(v2_regression_tests)
-    add_test(NAME v2_regression COMMAND v2_regression_tests)
-    add_executable(canopy_tests tests/rules.cpp tests/flow.cpp tests/tybor.cpp tests/revision.cpp tests/console.cpp tests/main.cpp)
-    target_link_libraries(canopy_tests PRIVATE canopy_console)
-    enable_project_warnings(canopy_tests)
-    foreach(group board scoring market multiplayer solo console revision tybor)
-        add_test(NAME ${group} COMMAND canopy_tests ${group})
+    file(GLOB test_sources CONFIGURE_DEPENDS tests/*.cpp)
+    add_executable(codex_tests ${test_sources})
+    target_link_libraries(codex_tests PRIVATE codex_console)
+    enable_project_warnings(codex_tests)
+    foreach(group cards board objectives market game_flow tybor_ai console)
+        add_test(NAME ${group} COMMAND codex_tests ${group})
     endforeach()
-    find_package(Python3 QUIET COMPONENTS Interpreter)
-    if(Python3_Interpreter_FOUND)
-        add_test(NAME lan COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/lan.py"
-                                  "$<TARGET_FILE:canopy_transects>")
-        set_tests_properties(lan PROPERTIES TIMEOUT 60)
-        add_test(NAME lan_hub COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/lan_hub.py"
-                                      "$<TARGET_FILE:canopy_transects>")
-        set_tests_properties(lan_hub PROPERTIES TIMEOUT 60)
-    endif()
-endif()
-
-add_executable(canopy_balance balance/sim.cpp)
-target_link_libraries(canopy_balance PRIVATE canopy_rules)
-enable_project_warnings(canopy_balance)
-if(BUILD_TESTING)
-    add_test(NAME simulation COMMAND canopy_balance --check)
-endif()
-
-option(CANOPY_GUI "Build Qt desktop UI" ON)
-if(CANOPY_GUI)
-    set(CMAKE_AUTORCC ON)
-    list(PREPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_SOURCE_DIR}/build-sdk")
-    find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
-    add_executable(canopy_gui WIN32 src/gui/main.cpp src/gui/window.cpp src/gui/cover.cpp
-        src/gui/gallery.cpp src/gui/cardart.cpp src/gui/assets.cpp src/gui/settings.cpp
-        src/gui/scoreboard.cpp src/gui/fulltable.cpp src/gui/effects.cpp src/gui/online.cpp
-        src/gui/flow.cpp src/gui/reader.cpp src/gui/table.cpp src/gui/boardview.cpp
-        assets/assets.qrc)
-    target_include_directories(canopy_gui SYSTEM PRIVATE third_party)
-    target_compile_definitions(canopy_gui PRIVATE QT_NO_KEYWORDS)
-    target_link_libraries(canopy_gui PRIVATE canopy_rules canopy_lan Qt6::Widgets)
-    enable_project_warnings(canopy_gui)
-    if(MSVC)
-        target_compile_options(canopy_gui PRIVATE /utf-8)
-    endif()
-    if(WIN32)
-        function(copy_gui_dependency target folder)
-            add_custom_command(TARGET canopy_gui POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:canopy_gui>/${folder}"
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${target}>" "$<TARGET_FILE_DIR:canopy_gui>/${folder}/")
-        endfunction()
-        foreach(lib Core Gui Widgets)
-            copy_gui_dependency(Qt6::${lib} .)
-        endforeach()
-        copy_gui_dependency(Qt6::QWindowsIntegrationPlugin platforms)
-        if(TARGET Qt6::QJpegPlugin)
-            copy_gui_dependency(Qt6::QJpegPlugin imageformats)
-        endif()
-        if(MINGW)
-            get_filename_component(compiler_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
-            foreach(dll libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll)
-                add_custom_command(TARGET canopy_gui POST_BUILD
-                    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${compiler_bin}/${dll}" "$<TARGET_FILE_DIR:canopy_gui>")
-            endforeach()
-        endif()
-    endif()
-    if(BUILD_TESTING)
-        add_test(NAME gui_navigation COMMAND canopy_gui --check)
-        add_test(NAME gui_cards COMMAND canopy_gui --cards)
-        add_test(NAME gui_board COMMAND canopy_gui --board)
-        add_test(NAME gui_safety COMMAND canopy_gui --safety)
-        set_tests_properties(gui_safety gui_navigation gui_cards gui_board PROPERTIES TIMEOUT 60)
-    endif()
 endif()

@@ -1,0 +1,156 @@
+#include "fixtures.hpp"
+#include "console/console.hpp"
+
+#include <sstream>
+
+using namespace test;
+
+namespace {
+std::string run(const std::string& script, int seed = 7, RuleConfig rules = {})
+{
+    std::istringstream in(script);
+    std::ostringstream out;
+    CHECK(runConsole(in, out, seed, rules) == 0);
+    return out.str();
+}
+
+void ordered(const std::string& output, std::initializer_list<std::string> parts,
+             const char* file, int line)
+{
+    std::size_t pos = 0;
+    for (const auto& part : parts) {
+        pos = output.find(part, pos);
+        if (pos == std::string::npos)
+            throw Failure(std::string(file) + ":" + std::to_string(line) + ": missing " + part);
+        pos += part.size();
+    }
+}
+#define EXPECT_TEXT(output, ...) ordered(output, {__VA_ARGS__}, __FILE__, __LINE__)
+
+const std::string opening = "standard\nP0\n\nb\n1\n";
+
+std::string direct(const Game& g)
+{
+    int id = g.activePlayer().hand().at(0);
+    auto p = g.activePlayer().board().legalPositions(g.catalog(), id, back).at(0);
+    return "p " + std::to_string(id) + " b " + std::to_string(p.x) + " " + std::to_string(p.y) + "\n";
+}
+}  // namespace
+
+TEST(console, menu_and_difficulty)
+{
+    EXPECT_TEXT(run("invalid\nhelp\nstyle   ascii\nstyle unicode\nstyle color\nq\n"),
+                "Enter a player count", "List legal spots", "Style: ascii", "Style: unicode", "Style: color");
+    for (auto [input, label] : std::map<std::string,std::string>{
+             {"1\n\n", "Standard"}, {"1\nEASY\n", "Easy"}, {"Hard\n", "Hard"},
+             {"standard\n", "Standard"}, {"tybor\nHard\n", "Hard"}, {"TYBOR\n\n", "Standard"}})
+        EXPECT_TEXT(run(input + "Q\n\n"), "First player: Q (Red)", "Tybor difficulty: " + label);
+}
+
+TEST(console, names_and_colors)
+{
+    for (auto command : {"/quit", "/cancel"})
+        EXPECT_TEXT(run(std::string("2\n") + command + "\n"), "Player 1 name", "Players [1-4]");
+    EXPECT_TEXT(run("easy\n\n   \n" + std::string(61, 'a') + "\na\tb\nTybor\nq\nblue\n"),
+                "Enter a name", "Enter a name", "Enter a name", "Enter a name",
+                "Tybor is reserved", "First player: q (Blue)");
+    const auto text = run("3\nAda\n3\naDA\nBob\ngreen\nblue\nCam\n\nb\nb\nb\n\n");
+    EXPECT_TEXT(text, "Duplicate name", "Invalid or already taken color", "Ada (Green) - choose starter",
+                "Bob (Blue) - choose starter", "Cam (Red) - choose starter", "Public Objectives",
+                "Opening Hand", "Secret Objectives");
+    CHECK(text.find("Public Objectives") > text.find("Cam (Red) - choose starter"));
+    CHECK(text.find("Secret Objectives") > text.find("Cam (Red) - choose starter"));
+}
+
+TEST(console, commands)
+{
+    Game g(players(1), 7);
+    setup(g);
+    const auto& hand = g.activePlayer().hand();
+    const auto id = std::to_string(hand.at(0));
+    const auto gold = std::to_string(hand.at(2));
+    const auto placed = "Placed " + g.catalog().at(hand[0]).name();
+    for (auto command : {"p #1", "p 1"}) {
+        auto text = run(opening + "l " + gold + " f\nl " + id + " b\n" + command + "\n0\n1\n");
+        EXPECT_TEXT(text, "Gold cost unmet. Missing |", "[1] (", "+0 pts, covers 1", placed,
+                    "Market\n", "Draw [1-6]", "Choose a market source", "Market\n", "Draw [1-6]",
+                    "You drew #" + std::to_string(g.market().visible(DrawSource::ResourceA).value()));
+    }
+    EXPECT_TEXT(run(opening + "boards\nshow\nredraw\nhelp\nrest\nmenu\nn\nq\nn\nmenu\ny\n"),
+                "Place (", "Scores", "Visible symbols", "Board (", "Round 1", "Round 1",
+                "List legal spots", "Rest is available only", "Return to main menu?", "Place (",
+                "Quit game?", "Place (", "Return to main menu?", "Players [1-4]");
+    const auto quit = run(opening + "q\ny\nhelp\n");
+    EXPECT_TEXT(quit, "Quit game?");
+    CHECK(quit.find("List legal spots") == std::string::npos);
+}
+
+TEST(console, early_eof)
+{
+    EXPECT_TEXT(run(""), "Players [1-4]");
+    EXPECT_TEXT(run("1\n"), "Tybor difficulty [easy/standard/hard]");
+    EXPECT_TEXT(run("1\n\n"), "Player 1 name");
+    EXPECT_TEXT(run("1\n\nA\n"), "Pawn color");
+    EXPECT_TEXT(run("easy\nA\n\n"), "choose starter side");
+    EXPECT_TEXT(run("easy\nA\n\nb\n"), "Choose secret objective [1/2]");
+    EXPECT_TEXT(run(opening), "Place (");
+    Game g(players(1), 7);
+    setup(g);
+    EXPECT_TEXT(run(opening + direct(g)), "Placed ", "Draw [1-6]");
+}
+
+TEST(console, complete_transcripts)
+{
+    for (int scenario = 0; scenario <= 4; ++scenario) {
+        const bool tie = scenario == 0;
+        const int n = tie ? 1 : scenario;
+        // Find a natural solo tie without depending on a particular library's shuffle.
+        RuleConfig rules{tie ? 1 : 20, true, RivalDifficulty::Easy};
+        int seed = 0;
+        if (tie) {
+            for (; seed < 250; ++seed) {
+                Game trial(players(1), seed, rules);
+                setup(trial);
+                finish(trial);
+                if (trial.result()->decidedByTieBreaker) break;
+            }
+            CHECK(seed < 250);
+        }
+        Game g(players(n), seed, rules);
+        std::ostringstream script;
+        script << "style ascii\n" << n << '\n';
+        if (n == 1) script << "easy\n";
+        for (auto p : players(n)) script << p.name << "\n\n";
+        for (int i = 0; i < n; ++i) script << "b\n";
+        for (int i = 0; i < n; ++i) script << (n > 1 ? "\n1\n" : "1\n");
+        setup(g);
+        while (g.phase() != Phase::Finished) {
+            if (g.phase() == Phase::Place) {
+                if (n > 1) script << '\n';
+                script << direct(g);
+            } else if (g.phase() == Phase::Draw) {
+                script << static_cast<int>(available(g))+1 << '\n';
+                if (n > 1) script << '\n';
+            }
+            advance(g);
+        }
+        const auto text = run(script.str(), seed, rules);
+        if (n > 1) EXPECT_TEXT(text, "You drew #", "Press Enter to end turn > " +
+                                std::string(60, '\n') + "Press Enter when ");
+        else EXPECT_TEXT(text, "Tybor took ");
+        if (tie) EXPECT_TEXT(text, "Tie-breaker: Tybor wins ties.");
+        EXPECT_TEXT(text, "Final scores |", " | objective points ", "[Public]", "[Public]", "[Secret]");
+        const auto& result = *g.result();
+        for (const auto& row : result.rows) {
+            std::ostringstream line;
+            line << row.name;
+            if (row.color) line << " (" << toString(*row.color) << ')';
+            line << " | total " << row.total() << " | immediate " << row.immediateScore
+                 << " | objective points " << row.objectivePoints() << '\n';
+            EXPECT_TEXT(text, line.str());
+        }
+        std::string winners = result.sharedVictory ? "Tie" : "Winner";
+        for (auto i : result.winners) winners += " | " + result.rows[i].name;
+        EXPECT_TEXT(text, winners + "\n");
+    }
+}

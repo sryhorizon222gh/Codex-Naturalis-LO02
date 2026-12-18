@@ -6,27 +6,27 @@
 #include <stdexcept>
 #include <utility>
 
-namespace canopy {
+namespace codex {
 
-const char* sourceName(Source source)
+const char* toString(DrawSource source)
 {
     switch (source) {
-        case Source::FieldA: return "Field slot A";
-        case Source::FieldB: return "Field slot B";
-        case Source::FieldDeck: return "Field deck";
-        case Source::SurveyA: return "Survey slot A";
-        case Source::SurveyB: return "Survey slot B";
-        case Source::SurveyDeck: return "Survey deck";
+        case DrawSource::ResourceA: return "Resource slot A";
+        case DrawSource::ResourceB: return "Resource slot B";
+        case DrawSource::ResourceDeck: return "Resource deck";
+        case DrawSource::GoldA: return "Gold slot A";
+        case DrawSource::GoldB: return "Gold slot B";
+        case DrawSource::GoldDeck: return "Gold deck";
     }
     return "Unknown source";
 }
 
-DeckOrder shuffledSupply(const Catalog& catalog, std::uint32_t seed)
+DeckOrder shuffledDeckOrder(const CardCatalog& catalog, std::uint32_t seed)
 {
-    DeckOrder order{catalog.ids(Kind::Field), catalog.ids(Kind::Survey)};
+    DeckOrder order{catalog.ids(CardCategory::Resource), catalog.ids(CardCategory::Gold)};
     std::mt19937 random(seed);
-    std::shuffle(order.field.begin(), order.field.end(), random);
-    std::shuffle(order.survey.begin(), order.survey.end(), random);
+    std::shuffle(order.resource.begin(), order.resource.end(), random);
+    std::shuffle(order.gold.begin(), order.gold.end(), random);
     return order;
 }
 
@@ -44,47 +44,55 @@ std::optional<CardId> takeTop(std::vector<CardId>& deck)
 
 }  // namespace
 
-Market::Market(const Catalog& catalog, DeckOrder decks)
-    : rows_{{{std::move(decks.field), {}}, {std::move(decks.survey), {}}}}
+void Market::validate(const CardCatalog& catalog, const DeckOrder& decks)
 {
     std::set<CardId> seen;
-    for (std::size_t i = 0; i < rows_.size(); ++i) {
-        auto& row = rows_[i];
-        const auto kind = i == 0 ? Kind::Field : Kind::Survey;
-        for (const auto card : row.deck) {
-            if (catalog.at(card).kind != kind || !seen.insert(card).second) {
+    const auto check = [&](const auto& deck, CardCategory category) {
+        for (auto id : deck) {
+            if (!catalog.contains(id) || catalog.at(id).category() != category || !seen.insert(id).second) {
                 throw std::invalid_argument("A deck contains a duplicate or incorrect card.");
             }
         }
+    };
+    check(decks.resource, CardCategory::Resource);
+    check(decks.gold, CardCategory::Gold);
+}
+
+Market::Market(const CardCatalog& catalog, DeckOrder decks)
+{
+    validate(catalog, decks);
+    rows_[0].deck = std::move(decks.resource);
+    rows_[1].deck = std::move(decks.gold);
+    for (auto& row : rows_) {
         for (auto& slot : row.slots) {
             slot = takeTop(row.deck);
         }
     }
 }
 
-bool Market::canDraw(Source source) const
+bool Market::canDraw(DrawSource source) const
 {
     const auto index = static_cast<std::size_t>(source);
-    if (index >= drawSources.size()) {
+    if (index >= kAllDrawSources.size()) {
         return false;
     }
     const auto& row = rows_[index / 3];
     return index % 3 == 2 ? !row.deck.empty() : row.slots[index % 3].has_value();
 }
 
-bool Market::canDraw() const
+bool Market::canDrawAny() const
 {
-    return std::any_of(drawSources.begin(), drawSources.end(), [&](Source source) {
+    return std::any_of(kAllDrawSources.begin(), kAllDrawSources.end(), [&](DrawSource source) {
         return canDraw(source);
     });
 }
 
-std::optional<Symbol> Market::topKingdom(const Catalog& catalog,Kind kind) const
+std::optional<Kingdom> Market::topKingdom(const CardCatalog& catalog, CardCategory kind) const
 {
-    if (kind!=Kind::Field && kind!=Kind::Survey) return std::nullopt;
-    const auto& deck=rows_[kind==Kind::Field?0:1].deck;
-    if(deck.empty()) return std::nullopt;
-    return catalog.at(deck.back()).habitat;
+    if (kind != CardCategory::Resource && kind != CardCategory::Gold) return std::nullopt;
+    const auto& deck = rows_[kind == CardCategory::Resource ? 0 : 1].deck;
+    if (deck.empty()) return std::nullopt;
+    return catalog.at(deck.back()).kingdom();
 }
 
 bool Market::decksEmpty() const
@@ -92,24 +100,24 @@ bool Market::decksEmpty() const
     return rows_[0].deck.empty() && rows_[1].deck.empty();
 }
 
-std::size_t Market::deckSize(Kind kind) const
+std::size_t Market::deckSize(CardCategory kind) const
 {
-    if (kind == Kind::Base) {
+    if (kind == CardCategory::Starter) {
         return 0;
     }
-    return rows_[kind == Kind::Field ? 0 : 1].deck.size();
+    return rows_[kind == CardCategory::Resource ? 0 : 1].deck.size();
 }
 
-std::optional<CardId> Market::visible(Source source) const
+std::optional<CardId> Market::visible(DrawSource source) const
 {
     const auto index = static_cast<std::size_t>(source);
-    if (index >= drawSources.size() || index % 3 == 2) {
+    if (index >= kAllDrawSources.size() || index % 3 == 2) {
         return std::nullopt;
     }
     return rows_[index / 3].slots[index % 3];
 }
 
-std::optional<CardId> Market::draw(Source source)
+std::optional<CardId> Market::draw(DrawSource source)
 {
     if (!canDraw(source)) {
         return std::nullopt;
@@ -126,4 +134,4 @@ std::optional<CardId> Market::draw(Source source)
     return chosen;
 }
 
-}  // namespace canopy
+}  // namespace codex

@@ -1,112 +1,91 @@
 #include "console/console.hpp"
 #include "console/display.hpp"
-#include "lan/lan.hpp"
 
 #include <charconv>
-#include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <optional>
 #include <random>
-#include <string>
 #include <string_view>
 
 #ifdef _WIN32
-#include <io.h>
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#else
+#elif defined(__unix__) || defined(__APPLE__)
 #include <unistd.h>
 #endif
 
 namespace {
 
-std::optional<int> number(std::string_view text, int min, int max)
-{
-    int value = 0;
-    const auto end = text.data() + text.size();
-    const auto [tail, error] = std::from_chars(text.data(), end, value);
-    if (error == std::errc{} && tail == end && value >= min && value <= max) {
-        return value;
-    }
-    return std::nullopt;
-}
-
-void initTerminal()
-{
+struct Terminal {
 #ifdef _WIN32
-    if (_isatty(_fileno(stdout))) {
-        SetConsoleOutputCP(CP_UTF8);
-        SetConsoleCP(CP_UTF8);
-        HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-        DWORD mode = 0;
-        if (GetConsoleMode(out, &mode)) {
-            SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-        }
-        canopy::display::currentStyle() = canopy::display::Style::Color;
-    }
-#else
-    if (isatty(STDOUT_FILENO)) {
-        canopy::display::currentStyle() = canopy::display::Style::Color;
-    }
-#endif
-}
+    HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+    UINT inputCP = GetConsoleCP();
+    UINT outputCP = GetConsoleOutputCP();
+    DWORD mode = 0;
+    bool color = false;
 
-void usage(std::ostream& output)
+    Terminal()
+    {
+        if (inputCP) SetConsoleCP(CP_UTF8);
+        if (outputCP) SetConsoleOutputCP(CP_UTF8);
+        color = GetConsoleMode(output, &mode) &&
+                SetConsoleMode(output, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+    }
+
+    ~Terminal()
+    {
+        if (color) SetConsoleMode(output, mode);
+        if (inputCP) SetConsoleCP(inputCP);
+        if (outputCP) SetConsoleOutputCP(outputCP);
+    }
+#elif defined(__unix__) || defined(__APPLE__)
+    bool color = isatty(STDOUT_FILENO) != 0;
+#else
+    bool color = false;
+#endif
+};
+
+int usage(std::ostream& out, int code)
 {
-    output << "Usage:\n"
-           << "  canopy_transects [--style color|unicode|ascii]   Local play (Base 102)\n"
-           << "  canopy_transects --hub [PORT]                    Host V2.0 multi-room lobby\n"
-           << "  canopy_transects --hub-join HOST [PORT]          Join V2.0 multi-room lobby (TUI)\n"
-           << "  canopy_transects --server PLAYERS [PORT]         Single-room LAN host (Base 102)\n"
-           << "  canopy_transects --join IPV4 [PORT]              Single-room LAN join\n"
-           << "  Default ports: hub=" << canopy::lan::defaultHubPort << ", legacy=" << canopy::lan::defaultPort << '\n';
+    out << "Usage: codex_naturalis [--style color|unicode|ascii] [--seed uint32] [--help|-h]\n";
+    return code;
 }
 
 }  // namespace
 
 int main(int argc, char** argv)
 {
+    using namespace codex::display;
     try {
-        initTerminal();
-        while (argc > 1) {
-            const std::string flag(argv[argc - 1]);
-            if (argc > 2 && std::string(argv[argc - 2]) == "--style" && canopy::display::setStyleByName(flag)) {
-                --argc;
-            }
-            else break;
-            --argc;
-        }
-        const auto rules = canopy::RuleConfig::foundation();
-        if (argc == 1) {
-            return canopy::runConsole(std::cin, std::cout, std::random_device{}(), rules);
-        }
-        if (argc == 2 && std::string(argv[1]) == "--help") {
-            usage(std::cout);
-            return 0;
-        }
-        if ((argc == 2 || argc == 3) && std::string_view(argv[1]) == "--hub") {
-            const auto port = argc == 3 ? number(argv[2], 0, 65535) : std::optional{canopy::lan::defaultHubPort};
-            if (port) return canopy::runHubServer(*port);
-        }
-        if ((argc == 3 || argc == 4) && std::string_view(argv[1]) == "--hub-join") {
-            const auto port = argc == 4 ? number(argv[3], 1, 65535) : std::optional{canopy::lan::defaultHubPort};
-            if (port) return canopy::runHubClient(argv[2], *port);
-        }
-        if (argc == 3 || argc == 4) {
-            const std::string_view mode(argv[1]);
-            const auto port = argc == 4 ? number(argv[3], mode == "--server" ? 0 : 1, 65535)
-                                        : std::optional{canopy::lan::defaultPort};
-            if (port && mode == "--server") {
-                if (const auto players = number(argv[2], 2, 4)) {
-                    return canopy::runLanServer(*players, *port, rules);
-                }
-            }
-            if (port && mode == "--join") {
-                return canopy::runLanClient(argv[2], *port);
+        Terminal terminal;
+        const char* term = std::getenv("TERM");
+        const char* noColor = std::getenv("NO_COLOR");
+        if (term && std::string_view(term) == "dumb") currentStyle() = Style::Ascii;
+        else if (noColor && *noColor) currentStyle() = Style::Unicode;
+        else if (terminal.color) currentStyle() = Style::Color;
+
+        std::optional<std::uint32_t> seed;
+        bool help = false;
+        for (int i = 1; i < argc; ++i) {
+            const std::string_view arg = argv[i];
+            if (arg == "--help" || arg == "-h") {
+                help = true;
+            } else if (arg == "--style" && i + 1 < argc) {
+                if (!setStyleByName(argv[++i])) return usage(std::cerr, 2);
+            } else if (arg == "--seed" && i + 1 < argc) {
+                const std::string_view value = argv[++i];
+                const auto end = value.data() + value.size();
+                auto [tail, error] = std::from_chars(value.data(), end, seed.emplace());
+                if (error != std::errc{} || tail != end) return usage(std::cerr, 2);
+            } else {
+                return usage(std::cerr, 2);
             }
         }
-        usage(std::cerr);
-        return 2;
+        if (help) return usage(std::cout, 0);
+        return codex::runConsole(std::cin, std::cout, seed ? *seed : std::random_device{}());
     } catch (const std::exception& failure) {
         std::cerr << "Unable to run Codex Naturalis: " << failure.what() << '\n';
         return 1;

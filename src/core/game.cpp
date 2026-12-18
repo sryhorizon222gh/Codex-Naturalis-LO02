@@ -1,102 +1,90 @@
 #include "core/game.hpp"
+#include "core/factory.hpp"
 
 #include <algorithm>
-#include <numeric>
+#include <cctype>
 #include <random>
+#include <set>
 #include <stdexcept>
-#include <tuple>
-#include <utility>
 
-namespace canopy {
+namespace codex {
+
+int PlayerResult::objectivePoints() const
+{
+    int points = 0;
+    for (const auto& objective : objectives) points += objective.points;
+    return points;
+}
+
+int PlayerResult::total() const { return immediateScore + objectivePoints(); }
 
 namespace {
 
-ActionResult rejected(std::string reason)
+void validatePlayers(std::vector<PlayerConfig>& players, bool solo, int triggerScore)
 {
-    return {std::move(reason), std::nullopt, 0, std::nullopt};
+    if (players.empty() || players.size() > 4 || solo != (players.size() == 1) || triggerScore < 1) {
+        throw std::invalid_argument("Invalid player count, rival or score target.");
+    }
+    std::set<std::string> names;
+    std::set<PawnColor> colors;
+    for (auto& player : players) {
+        auto& name = player.name;
+        const auto nonSpace = [](unsigned char c) { return !std::isspace(c); };
+        name.erase(name.begin(), std::find_if(name.begin(), name.end(), nonSpace));
+        name.erase(std::find_if(name.rbegin(), name.rend(), nonSpace).base(), name.end());
+        std::string key = name;
+        for (auto& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (key.empty() || (solo && key == "tybor") || !names.insert(key).second ||
+            player.color < PawnColor::Red || player.color > PawnColor::Yellow ||
+            !colors.insert(player.color).second) {
+            throw std::invalid_argument("Invalid or duplicate player name or color.");
+        }
+    }
 }
 
 }  // namespace
 
-int ResultRow::goalPoints() const
-{
-    return std::accumulate(goals.begin(), goals.end(), 0, [](int subtotal, const GoalScore& goal) {
-        return subtotal + goal.points;
-    });
-}
-
-int ResultRow::total() const
-{
-    return immediate + goalPoints();
-}
-
-std::vector<std::size_t> winners(const std::vector<ResultRow>& rows)
-{
-    std::vector<std::size_t> selected;
-    std::tuple<int, int> best{};
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-        const auto rank = std::make_tuple(rows[i].total(), rows[i].goalPoints());
-        if (selected.empty() || rank > best) {
-            best = rank;
-            selected.clear();
-        }
-        if (rank == best) {
-            selected.push_back(i);
-        }
-    }
-    return selected;
-}
-
-Game::Game(std::vector<std::string> names, std::uint32_t seed, RuleConfig rules)
-    : Game(baseCatalog(), names, std::nullopt, seed, rules)
+Game::Game(std::vector<PlayerConfig> players, std::uint32_t seed, RuleConfig rules)
+    : Game(StandardCardFactory{}.createCatalog(), StandardObjectiveFactory{}.createCatalog(),
+           players, std::nullopt,
+           players.size() == 1 ? std::make_unique<TyborAI>(rules.rivalDifficulty) : nullptr,
+           seed, rules)
 {
 }
 
-Game::Game(Catalog catalog, std::vector<std::string> names, std::optional<DeckOrder> supply,
+Game::Game(CardCatalog cards, ObjectiveCatalog objectives, std::vector<PlayerConfig> players,
+           std::optional<DeckOrder> decks, std::unique_ptr<RivalStrategy> rival,
            std::uint32_t seed, RuleConfig rules)
-    : catalog_(std::move(catalog)),
-      rival_(names.size() == 1 ? std::optional<Rival>{Rival{}} : std::nullopt),
+    : catalog_(std::move(cards)), objectives_(std::move(objectives)), rival_(std::move(rival)),
       market_(catalog_, [&] {
-          auto decks = supply ? std::move(*supply) : shuffledSupply(catalog_, seed);
-          if (!rival_) return decks;
-          return prepareTybor(catalog_, std::move(decks), *rival_, rules.opponent);
+          validatePlayers(players, rival_ != nullptr, rules.triggerScore);
+          auto order = decks ? std::move(*decks) : shuffledDeckOrder(catalog_, seed);
+          if (rival_) {
+              Market::validate(catalog_, order);
+              rival_->prepare(catalog_, order);
+          }
+          return order;
       }()),
-      rules_(rules)
+      rules_(rules), objectiveOrder_(objectives_.allIds())
 {
-    if (names.empty() || names.size() > 4 || rules_.triggerScore < 1 ||
-        std::any_of(names.begin(), names.end(), [](const std::string& name) { return name.empty(); })) {
-        throw std::invalid_argument("Choose 1 to 4 players, nonempty names and valid limits.");
+    auto starters = catalog_.ids(CardCategory::Starter);
+    const auto count = players.size();
+    if (starters.size() < count ||
+        market_.deckSize(CardCategory::Resource) < count * RuleConfig::kOpeningResources ||
+        market_.deckSize(CardCategory::Gold) < count * RuleConfig::kOpeningGolds ||
+        objectiveOrder_.size() < RuleConfig::kPublicObjectives + count * RuleConfig::kOfferedObjectives) {
+        throw std::invalid_argument("Insufficient cards or objectives for setup.");
     }
-
-    auto camps = catalog_.ids(Kind::Base);
-    if (camps.size() < names.size() ||
-        market_.deckSize(Kind::Field) < names.size() * RuleConfig::openingFields ||
-        market_.deckSize(Kind::Survey) < names.size() * RuleConfig::openingSurveys) {
-        throw std::invalid_argument("The supply cannot deal an opening hand to each player.");
-    }
-
     std::mt19937 random(seed ^ 0x9e3779b9U);
-    std::shuffle(camps.begin(), camps.end(), random);
-    std::vector<std::size_t> objectives(objectivesTable().size());
-    std::iota(objectives.begin(), objectives.end(), std::size_t{0});
-    std::shuffle(objectives.begin(), objectives.end(), random);
-    std::copy_n(objectives.begin(), publicGoals_.size(), publicGoals_.begin());
-    auto nextGoal = objectives.begin() + publicGoals_.size();
-    first_ = std::uniform_int_distribution<std::size_t>(0, names.size() - 1)(random);
-
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        Player player{std::move(names[i]), camps[i], {}, std::nullopt, {}, {}, 0};
-        std::copy_n(nextGoal, player.offeredGoals.size(), player.offeredGoals.begin());
-        nextGoal += player.offeredGoals.size();
-        for (int slot = 0; slot < RuleConfig::handSize; ++slot) {
-            const auto source = slot < RuleConfig::openingFields ? Source::FieldDeck : Source::SurveyDeck;
-            player.hand.push_back(*market_.draw(source));
-        }
-        players_.push_back(std::move(player));
+    std::shuffle(starters.begin(), starters.end(), random);
+    std::shuffle(objectiveOrder_.begin(), objectiveOrder_.end(), random);
+    first_ = std::uniform_int_distribution<std::size_t>(0, count - 1)(random);
+    for (std::size_t i = 0; i < count; ++i) {
+        players_.emplace_back(std::move(players[i]), starters[i]);
     }
     events_.emplace_back(GameStarted{first_, rules_});
-    if (rival_ && rival_->points) {
-        events_.emplace_back(PointsEarned{1, rival_->points});
+    if (rival_ && rival_->startingScore()) {
+        events_.emplace_back(PointsEarned{1, rival_->startingScore()});
     }
 }
 
@@ -112,65 +100,98 @@ std::vector<PlayerSummary> Game::scores() const
 {
     std::vector<PlayerSummary> summary;
     for (const auto& player : players_) {
-        summary.push_back({player.name, player.immediate, player.hand.size()});
+        summary.push_back({player.name(), player.color(), player.immediateScore(), player.hand().size(), false});
     }
     if (rival_) {
-        summary.push_back({"Tybor", rival_->points, 0});
+        summary.push_back({rival_->name(), {}, rival_->score(), 0, true});
     }
     return summary;
 }
 
-ActionResult Game::setup(std::size_t actor, Side campSide, std::size_t goalChoice)
+const std::vector<ObjectiveId>& Game::publicObjectives() const
 {
-    if (phase_ != Phase::Setup || actor != actor_) {
-        return rejected("It is not this player's setup step.");
+    static const std::vector<ObjectiveId> empty;
+    return objectivesRevealed_ ? publicObjectives_ : empty;
+}
+
+ActionResult Game::chooseStarterSide(std::size_t seat, CardSide side)
+{
+    if (phase_ != Phase::SetupStarter || seat != actor_) {
+        return ActionResult::fail("It is not this player's starter choice.");
     }
-    if (campSide != Side::Front && campSide != Side::Back) {
-        return rejected("Unknown camp side.");
+    auto& player = players_[seat];
+    auto placed = player.board_.placeStarter(catalog_, player.starterCard(), side);
+    if (!placed) return placed;
+    player.setStarterSide(side);
+    events_.emplace_back(StarterPlaced{seat, player.starterCard(), side});
+    if (++actor_ == players_.size()) dealOpening();
+    return placed;
+}
+
+void Game::dealOpening()
+{
+    for (auto& player : players_) {
+        for (int i = 0; i < RuleConfig::kOpeningResources; ++i) {
+            player.addToHand(market_.draw(DrawSource::ResourceDeck).value());
+        }
+        for (int i = 0; i < RuleConfig::kOpeningGolds; ++i) {
+            player.addToHand(market_.draw(DrawSource::GoldDeck).value());
+        }
     }
-    if (goalChoice >= RuleConfig::offeredGoalCount) {
-        return rejected("Choose one of the two private goals.");
+    auto next = objectiveOrder_.begin();
+    publicObjectives_.assign(next, next + RuleConfig::kPublicObjectives);
+    next += RuleConfig::kPublicObjectives;
+    objectivesRevealed_ = true;
+    for (auto& player : players_) {
+        player.setOfferedObjectives({next, next + RuleConfig::kOfferedObjectives});
+        next += RuleConfig::kOfferedObjectives;
     }
-    auto& player = players_[actor_];
-    player.board.start(catalog_, player.camp, campSide);
-    player.privateGoal = player.offeredGoals[goalChoice];
-    events_.emplace_back(CampPlaced{actor, player.camp, campSide});
-    events_.emplace_back(ResourceChanged{actor, {}, player.board.visible(catalog_)});
-    ++actor_;
-    if (actor_ == players_.size()) {
+    events_.emplace_back(ObjectivesRevealed{publicObjectives_});
+    phase_ = Phase::SetupObjective;
+    actor_ = 0;
+}
+
+ActionResult Game::chooseSecretObjective(std::size_t seat, std::size_t choiceIndex)
+{
+    if (phase_ != Phase::SetupObjective || seat != actor_ || choiceIndex >= RuleConfig::kOfferedObjectives) {
+        return ActionResult::fail("Invalid secret objective choice or turn.");
+    }
+    auto& player = players_[seat];
+    player.setSecretObjective(player.offeredObjectives().at(choiceIndex));
+    events_.emplace_back(SecretObjectiveChosen{seat});
+    if (++actor_ == players_.size()) {
         actor_ = first_;
         phase_ = Phase::Place;
         events_.emplace_back(TurnChanged{actor_, round_});
     }
-    return {};
+    return ActionResult::ok();
 }
 
-ActionResult Game::place(std::size_t actor, CardId card, Side side, Coord where)
+ActionResult Game::place(std::size_t actor, CardId card, CardSide side, Coord where)
 {
     if (phase_ != Phase::Place || actor != actor_) {
-        return rejected("It is not this player's placement step.");
+        return ActionResult::fail("It is not this player's placement step.");
     }
 
     auto& player = players_[actor_];
-    const auto inHand = std::find(player.hand.begin(), player.hand.end(), card);
-    if (inHand == player.hand.end()) {
-        return rejected("That card is not in your hand.");
+    if (!player.hasCardInHand(card)) {
+        return ActionResult::fail("That card is not in your hand.");
     }
-    const auto before = player.board.visible(catalog_);
-    const auto placed = player.board.place(catalog_, card, side, where);
+    const auto before = player.board().visibleCounts(catalog_);
+    const auto placed = player.board_.place(catalog_, card, side, where);
     if (!placed) {
-        return rejected(placed.error);
+        return ActionResult::fail(placed.error);
     }
 
-    player.hand.erase(inHand);
-    player.immediate += placed.points;
+    player.removeFromHand(card);
+    player.addPoints(placed.points);
     roundProgress_ = true;
     events_.emplace_back(CardPlaced{actor, card, side, where});
     for (const auto& [coord, corner] : placed.covered) {
         events_.emplace_back(CornerCovered{actor, coord, corner});
     }
-    if (before != placed.after) {
-        events_.emplace_back(ResourceChanged{actor, before, placed.after});
+    if (before != placed.visibleAfter) {
+        events_.emplace_back(ResourceChanged{actor, before, placed.visibleAfter});
     }
     if (placed.points) {
         events_.emplace_back(PointsEarned{actor, placed.points});
@@ -179,21 +200,21 @@ ActionResult Game::place(std::size_t actor, CardId card, Side side, Coord where)
     return {{}, card, placed.points, std::nullopt};
 }
 
-ActionResult Game::draw(std::size_t actor, Source source)
+ActionResult Game::draw(std::size_t actor, DrawSource source)
 {
     if (phase_ != Phase::Draw || actor != actor_) {
-        return rejected("It is not this player's draw step.");
+        return ActionResult::fail("It is not this player's draw step.");
     }
     const auto card = market_.draw(source);
     if (!card) {
-        return rejected("That source is empty or unavailable.");
+        return ActionResult::fail("That source is empty or unavailable.");
     }
 
-    players_[actor_].hand.push_back(*card);
+    players_[actor_].addToHand(*card);
     roundProgress_ = true;
     events_.emplace_back(CardDrawn{actor, source});
     endTurn();
-    return {{}, card, 0, source};
+    return ActionResult::ok(card, 0, static_cast<int>(source));
 }
 
 bool Game::canRest() const
@@ -202,9 +223,9 @@ bool Game::canRest() const
         return false;
     }
     const auto& player = activePlayer();
-    for (const auto card : player.hand) {
-        for (const auto side : {Side::Front, Side::Back}) {
-            if (!player.board.legalPositions(catalog_, card, side).empty()) {
+    for (const auto card : player.hand()) {
+        for (const auto side : {CardSide::Front, CardSide::Back}) {
+            if (!player.board().legalPositions(catalog_, card, side).empty()) {
                 return false;
             }
         }
@@ -215,45 +236,27 @@ bool Game::canRest() const
 ActionResult Game::rest(std::size_t actor)
 {
     if (actor != actor_ || !canRest()) {
-        return rejected("Rest is available only when you cannot place a card.");
+        return ActionResult::fail("Rest is available only when you cannot place a card.");
     }
     events_.emplace_back(PlayerRested{actor});
-    if (drawAllowed() && market_.canDraw() && activePlayer().hand.size() < RuleConfig::handSize) {
-        phase_ = Phase::Draw;
-    } else {
-        endTurn();
-    }
-    return {};
-}
-
-ActionResult Game::skipOfflineTurn(std::size_t actor)
-{
-    if (actor != actor_ || phase_ == Phase::Finished || phase_ == Phase::Rival) {
-        return rejected("Cannot skip this seat right now.");
-    }
-    if (phase_ == Phase::Setup) {
-        return setup(actor, Side::Back, 0);
-    }
-    events_.emplace_back(PlayerRested{actor});
-    endTurn();
+    completePlacement();
     return {};
 }
 
 ActionResult Game::playRival()
 {
     if (phase_ != Phase::Rival || !rival_) {
-        return rejected("It is not the opponent's turn.");
+        return ActionResult::fail("It is not the opponent's turn.");
     }
-
     ActionResult result;
-    for (const bool right : {false, true}) {
-        const auto move = takeColumn(catalog_, market_, *rival_, publicGoals_, right);
-        if (!move) continue;
+    for (const auto& move : rival_->takeTurn(catalog_, market_, objectives_, publicObjectives_)) {
         roundProgress_ = true;
-        events_.emplace_back(CardDrawn{actor_, move->source});
-        events_.emplace_back(*move);
-        result.points += move->points;
-        if (move->points) events_.emplace_back(PointsEarned{actor_, move->points});
+        events_.emplace_back(CardDrawn{actor_, move.source});
+        if (move.source != DrawSource::GoldDeck && move.source != DrawSource::ResourceDeck) {
+            events_.emplace_back(RivalMoved{move});
+        }
+        result.points += move.points;
+        if (move.points) events_.emplace_back(PointsEarned{actor_, move.points});
     }
     endTurn();
     return result;
@@ -261,7 +264,7 @@ ActionResult Game::playRival()
 
 void Game::completePlacement()
 {
-    if (drawAllowed() && market_.canDraw()) {
+    if (drawAllowed() && market_.canDrawAny() && activePlayer().hand().size() < RuleConfig::kHandSize) {
         phase_ = Phase::Draw;
     } else {
         endTurn();
@@ -276,8 +279,8 @@ std::size_t Game::seats() const
 void Game::endTurn()
 {
     if (stage_ == RoundStage::Regular) {
-        const int points = actor_ < players_.size() ? players_[actor_].immediate : rival_->points;
-        if (points >= rules_.scoreTarget()) {
+        const int points = actor_ < players_.size() ? players_[actor_].immediateScore() : rival_->score();
+        if (points >= rules_.triggerScore) {
             endReason_ = EndReason::ScoreTarget;
         } else if (market_.decksEmpty()) {
             endReason_ = EndReason::EmptyDecks;
@@ -294,7 +297,7 @@ void Game::endTurn()
             finish();
             return;
         }
-        // Score > empty decks > stalled round > optional round cap.
+        // Score > empty decks > stalled round.
         // With no placement or draw the next round would be identical.
         if (!endReason_ && !roundProgress_) {
             endReason_ = EndReason::Stalemate;
@@ -315,24 +318,41 @@ void Game::endTurn()
 
 void Game::finish()
 {
-    Result final;
+    GameResult final;
     for (const auto& player : players_) {
-        ResultRow row{player.name, player.immediate, {}};
-        for (const auto goal : publicGoals_) {
-            row.goals.push_back(scoreGoal(catalog_, player.board, objectivesTable().at(goal)));
-        }
-        row.goals.push_back(scoreGoal(catalog_, player.board, objectivesTable().at(*player.privateGoal)));
+        PlayerResult row{player.name(), player.color(), player.immediateScore(), {}, false};
+        const auto addObjective = [&](ObjectiveId id, bool isPublic) {
+            const auto& objective = objectives_.at(id);
+            const int matches = objective.countMatches(player.board(), catalog_);
+            row.objectives.push_back({id, objective.name(), matches,
+                                      matches * objective.pointsPerMatch(), isPublic});
+        };
+        for (auto id : publicObjectives_) addObjective(id, true);
+        addObjective(player.secretObjective().value(), false);
         final.rows.push_back(std::move(row));
     }
     if (rival_) {
-        final.rows.push_back({"Tybor", rival_->points, {}});
-        final.winners = {tyborWinner(final.rows[0].total(), final.rows[1].total())};
+        final.rows.push_back({rival_->name(), {}, rival_->score(), {}, true});
+        const int human = final.rows.front().total();
+        const int opponent = final.rows.back().total();
+        final.decidedByTieBreaker = human == opponent;
+        final.winners = {rival_->winsTie(human, opponent) ? 1U : 0U};
     } else {
-        final.winners = winners(final.rows);
+        const auto& rows = final.rows;
+        const auto best = std::max_element(rows.begin(), rows.end(), [](const auto& a, const auto& b) {
+            return std::make_pair(a.total(), a.objectivePoints()) <
+                   std::make_pair(b.total(), b.objectivePoints());
+        });
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (rows[i].total() != best->total()) continue;
+            if (rows[i].objectivePoints() == best->objectivePoints()) final.winners.push_back(i);
+            else final.decidedByTieBreaker = true;
+        }
     }
+    final.sharedVictory = final.winners.size() > 1;
     result_ = std::move(final);
     phase_ = Phase::Finished;
     events_.emplace_back(GameFinished{endReason_.value(), result_->winners});
 }
 
-}  // namespace canopy
+}  // namespace codex

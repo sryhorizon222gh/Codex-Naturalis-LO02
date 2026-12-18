@@ -1,0 +1,90 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace codex {
+
+using CardId = int;
+using ObjectiveId = int;
+
+struct Coord {
+    int x = 0;
+    int y = 0;
+};
+
+bool operator==(Coord a, Coord b);
+bool operator!=(Coord a, Coord b);
+bool operator<(Coord a, Coord b);
+
+inline constexpr std::array<Coord, 4> kCornerOffsets{{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}};
+
+enum class CardSide { Front, Back };
+enum class Symbol { Plant, Animal, Fungi, Insect, Quill, Inkwell, Manuscript };
+enum class Kingdom { Plant, Animal, Fungi, Insect };
+enum class Object { Quill, Inkwell, Manuscript };
+enum class PawnColor { Red, Blue, Green, Yellow };
+enum class RivalDifficulty { Easy, Standard, Hard };
+
+Symbol toSymbol(Kingdom);
+Symbol toSymbol(Object);
+bool isKingdom(Symbol);
+bool isObject(Symbol);
+const char* toString(Symbol);
+const char* toString(Kingdom);
+const char* toString(Object);
+const char* toString(PawnColor);
+const char* toString(RivalDifficulty);
+
+struct Corner {
+    bool visible = true;
+    std::optional<Symbol> symbol;
+    bool isHidden() const { return !visible; }
+    bool isEmpty() const { return visible && !symbol; }
+};
+
+class ResourceBag {
+public:
+    void add(Symbol, int amount = 1);
+    bool remove(Symbol, int amount = 1);
+    int count(Symbol) const;
+    bool contains(const ResourceBag& required) const;
+    bool empty() const { return counts_.empty(); }
+    bool operator==(const ResourceBag& other) const { return counts_ == other.counts_; }
+    bool operator!=(const ResourceBag& other) const { return !(*this == other); }
+    auto begin() const { return counts_.begin(); }
+    auto end() const { return counts_.end(); }
+
+private:
+    std::map<Symbol, int> counts_;
+};
+
+struct ActionResult {
+    std::string error;
+    std::optional<CardId> card;
+    int points = 0;
+    std::optional<int> sourceIndex;
+
+    explicit operator bool() const { return error.empty(); }
+    static ActionResult ok(std::optional<CardId> card = {}, int points = 0,
+                           std::optional<int> sourceIndex = {});
+    static ActionResult fail(std::string error);
+};
+
+struct RuleConfig {
+    int triggerScore = 20;
+    bool drawOnFinalRound = true;
+    RivalDifficulty rivalDifficulty = RivalDifficulty::Standard;
+    static constexpr int kOpeningResources = 2;
+    static constexpr int kOpeningGolds = 1;
+    static constexpr int kHandSize = 3;
+    static constexpr int kPublicObjectives = 2;
+    static constexpr int kOfferedObjectives = 2;
+};
+
+}  // namespace codex

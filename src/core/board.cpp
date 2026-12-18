@@ -4,7 +4,7 @@
 #include <set>
 #include <stdexcept>
 
-namespace canopy {
+namespace codex {
 
 namespace {
 
@@ -13,113 +13,106 @@ Coord add(Coord a, Coord b)
     return {a.x + b.x, a.y + b.y};
 }
 
-constexpr int boardLimit = 64;
-
-void addVisible(Counts& counts, Symbol symbol)
+void addFace(ResourceBag& bag, const Face& face, std::bitset<4> covered = {})
 {
-    const auto index = static_cast<std::size_t>(symbol);
-    if (index < counts.size()) {
-        ++counts[index];
+    for (auto s : face.centerSymbols) bag.add(s);
+    for (std::size_t i = 0; i < face.corners.size(); ++i) {
+        if (!covered[i] && face.corners[i].symbol) bag.add(*face.corners[i].symbol);
     }
 }
 
 }  // namespace
 
-void Board::start(const Catalog& catalog, CardId card, Side side)
+const PlacedCard* Board::find(Coord where) const
 {
-    if ((side != Side::Front && side != Side::Back) || !tiles_.empty() || catalog.at(card).kind != Kind::Base) {
-        throw std::logic_error("A board starts once with a camp card.");
-    }
-    tiles_.emplace(Coord{0, 0}, Tile{card, side, {}});
+    const auto it = tiles_.find(where);
+    return it == tiles_.end() ? nullptr : &it->second;
 }
 
-Placement Board::inspect(const Catalog& catalog, CardId id, Side side, Coord where) const
+ActionResult Board::placeStarter(const CardCatalog& catalog, CardId id, CardSide side)
 {
-    if (side != Side::Front && side != Side::Back) {
-        return {"Unknown card side.", {}, 0};
+    if (!empty() || (side != CardSide::Front && side != CardSide::Back) ||
+        !catalog.contains(id) || !dynamic_cast<const StarterCard*>(&catalog.at(id))) {
+        return ActionResult::fail("A board starts once with a starter card.");
     }
-    if (where.x < -boardLimit || where.x > boardLimit ||
-        where.y < -boardLimit || where.y > boardLimit) {
-        return {"That coordinate is beyond the map.", {}, 0};
+    tiles_.emplace(Coord{}, PlacedCard{{}, id, side, {}});
+    return ActionResult::ok(id);
+}
+
+PlacementPreview Board::inspect(const CardCatalog& catalog, CardId id, CardSide side, Coord where) const
+{
+    if (side != CardSide::Front && side != CardSide::Back) {
+        return {"Unknown card side.", {}, 0, {}};
+    }
+    if (where.x < -kBoardLimit || where.x > kBoardLimit ||
+        where.y < -kBoardLimit || where.y > kBoardLimit) {
+        return {"That coordinate is beyond the map.", {}, 0, {}};
     }
     if (tiles_.find(where) != tiles_.end()) {
-        return {"That coordinate is occupied.", {}, 0};
+        return {"That coordinate is occupied.", {}, 0, {}};
     }
 
-    const auto& card = catalog.at(id);
-    if (card.kind == Kind::Base) {
-        return {"Camp cards can only be used during setup.", {}, 0};
-    }
-    const auto& face = card.face(side);
-    Placement result;
-    for (std::size_t direction = 0; direction < corners.size(); ++direction) {
-        const Coord neighbor = add(where, corners[direction]);
+    const auto* card = catalog.findPlayable(id);
+    if (!card) return {"Choose a playable card.", {}, 0, {}};
+    PlacementPreview result;
+    for (std::size_t direction = 0; direction < kCornerOffsets.size(); ++direction) {
+        const Coord neighbor = add(where, kCornerOffsets[direction]);
         const auto found = tiles_.find(neighbor);
         if (found == tiles_.end()) {
             continue;
         }
         const auto& tile = found->second;
-        const auto& oldCard = catalog.at(tile.card);
-        const auto oldPort = (direction + 2) % corners.size();
-        if (oldCard.face(tile.side).ports[oldPort] == Symbol::Closed ||
+        const auto& oldCard = catalog.at(tile.cardId);
+        const auto oldPort = (direction + 2) % kCornerOffsets.size();
+        if (oldCard.face(tile.side).corners[oldPort].isHidden() ||
             tile.covered.test(oldPort)) {
-            return {"A touching corner is closed or covered.", {}, 0};
+            return {"A touching corner is closed or covered.", {}, 0, {}};
         }
         result.covered.emplace_back(neighbor, oldPort);
     }
 
     if (result.covered.empty()) {
-        return {"Connect to at least one diagonal corner.", {}, 0};
+        return {"Connect to at least one diagonal corner.", {}, 0, {}};
     }
-    const auto symbols = visible(catalog);
-    for (std::size_t i=0; i<face.cost.size(); ++i)
-        if (symbols[i]<face.cost[i]) return {"Not enough visible kingdom resources.", {}, 0};
-
     // Requirements use the old board. Bonuses use the projected board.
-    result.after = symbols;
+    result.visibleAfter = visibleCounts(catalog);
+    if (!result.visibleAfter.contains(card->cost(side))) {
+        return {"Not enough visible kingdom resources.", {}, 0, {}};
+    }
     for (const auto& [coord, corner] : result.covered) {
         const auto& tile = tiles_.at(coord);
-        const auto lost = catalog.at(tile.card).face(tile.side).ports[corner];
-        const auto index = static_cast<std::size_t>(lost);
-        if (index < result.after.size()) {
-            --result.after[index];
-        }
+        const auto lost = catalog.at(tile.cardId).face(tile.side).corners[corner].symbol;
+        if (lost) result.visibleAfter.remove(*lost);
     }
-    for (auto s:face.centers()) addVisible(result.after,s);
-    for (const auto port : face.ports) {
-        addVisible(result.after, port);
-    }
-    result.points = face.points;
-    if (face.bonus == Bonus::Corners) {
-        result.points *= static_cast<int>(result.covered.size());
-    } else if (face.bonus == Bonus::Evidence) {
-        result.points *= count(result.after, face.evidence);
+    addFace(result.visibleAfter, card->face(side));
+    if (const auto* bonus = card->bonus(side)) {
+        result.points = bonus->evaluate({result.covered.size(), &result.visibleAfter});
     }
     return result;
 }
 
-Placement Board::place(const Catalog& catalog, CardId card, Side side, Coord where)
+PlacementPreview Board::place(const CardCatalog& catalog, CardId card, CardSide side, Coord where)
 {
     auto result = inspect(catalog, card, side, where);
     if (!result) {
         return result;
     }
-    tiles_.emplace(where, Tile{card, side, {}});
+    tiles_.emplace(where, PlacedCard{where, card, side, {}});
     for (const auto& entry : result.covered) {
         tiles_.at(entry.first).covered.set(entry.second);
     }
     return result;
 }
 
-std::vector<std::pair<Coord, Placement>> Board::previews(const Catalog& catalog, CardId card, Side side) const
+std::vector<std::pair<Coord, PlacementPreview>> Board::previews(const CardCatalog& catalog, CardId card, CardSide side) const
 {
     std::set<Coord> candidates;
     for (const auto& placed : tiles_) {
-        for (const auto corner : corners) {
+        for (const auto corner : kCornerOffsets) {
             candidates.insert(add(placed.first, corner));
         }
     }
-    std::vector<std::pair<Coord, Placement>> valid;
+    std::vector<std::pair<Coord, PlacementPreview>> valid;
     for (const auto candidate : candidates) {
         if (auto placement = inspect(catalog, card, side, candidate)) {
             valid.emplace_back(candidate, std::move(placement));
@@ -128,7 +121,7 @@ std::vector<std::pair<Coord, Placement>> Board::previews(const Catalog& catalog,
     return valid;
 }
 
-std::vector<Coord> Board::legalPositions(const Catalog& catalog, CardId card, Side side) const
+std::vector<Coord> Board::legalPositions(const CardCatalog& catalog, CardId card, CardSide side) const
 {
     std::vector<Coord> positions;
     for (const auto& preview : previews(catalog, card, side)) {
@@ -137,20 +130,13 @@ std::vector<Coord> Board::legalPositions(const Catalog& catalog, CardId card, Si
     return positions;
 }
 
-Counts Board::visible(const Catalog& catalog) const
+ResourceBag Board::visibleCounts(const CardCatalog& catalog) const
 {
-    Counts symbols{};
-    for (const auto& placed : tiles_) {
-        const auto& tile = placed.second;
-        const auto& face = catalog.at(tile.card).face(tile.side);
-        for (auto s:face.centers()) addVisible(symbols,s);
-        for (std::size_t i = 0; i < corners.size(); ++i) {
-            if (!tile.covered.test(i)) {
-                addVisible(symbols, face.ports[i]);
-            }
-        }
+    ResourceBag result;
+    for (const auto& tile : *this) {
+        addFace(result, catalog.at(tile.cardId).face(tile.side), tile.covered);
     }
-    return symbols;
+    return result;
 }
 
-}  // namespace canopy
+}  // namespace codex

@@ -1,34 +1,31 @@
-#include "test.hpp"
+#include "test_harness.hpp"
 
-#include <exception>
 #include <iostream>
-#include <string_view>
-#include <utility>
 
-int main(int argc, char* argv[])
+int main(int argc, char** argv)
 {
-    const std::pair<std::string_view, void (*)()> groups[]{
-        {"board", boardTests}, {"scoring", scoringTests}, {"market", marketTests},
-        {"multiplayer", multiplayerTests}, {"tybor", tyborTests}, {"revision", revisionTests}, {"solo", soloTests}, {"console", consoleTests}
-    };
-
-    try {
-        for (const auto& [name, tests] : groups) {
-            if (argc == 1 || name == argv[1]) {
-                tests();
-                std::cout << name << " passed\n";
-                if (argc > 1) {
-                    return 0;
-                }
-            }
+    if (argc > 2) return 2;
+    int ran = 0, failed = 0;
+    for (const auto& item : test::cases()) {
+        if (argc == 2 && item.group != argv[1]) continue;
+        ++ran;
+        try {
+            item.run();
+            continue;
+        } catch (const test::Failure& e) {
+            std::cerr << e.what();
+        } catch (const std::exception& e) {
+            std::cerr << item.file << ':' << item.line << ": " << e.what();
+        } catch (...) {
+            std::cerr << item.file << ':' << item.line << ": unknown exception";
         }
-    } catch (const std::exception& failure) {
-        std::cerr << failure.what() << '\n';
-        return 1;
+        std::cerr << " (" << item.group << '/' << item.name << ")\n";
+        ++failed;
     }
-    if (argc > 1) {
-        std::cerr << "Unknown test group\n";
+    if (!ran) {
+        std::cerr << "Unknown or empty test group\n";
         return 2;
     }
-    return 0;
+    std::cout << ran << " tests, " << failed << " failures\n";
+    return failed ? 1 : 0;
 }

@@ -1,458 +1,578 @@
 #include "console/console.hpp"
 #include "console/display.hpp"
-
 #include "core/game.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <charconv>
 #include <istream>
-#include <optional>
+#include <limits>
 #include <ostream>
 #include <sstream>
-#include <string>
-#include <utility>
 
-namespace canopy {
-
+namespace codex {
 namespace {
 
-using display::showBoard2D;
-using display::showFace;
-using display::showGoal;
-using display::showLegend;
+std::string lower(std::string text)
+{
+    for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+}
 
-std::vector<display::PlacedTile> orderedBoard(const Game& game, std::size_t seat)
+std::optional<int> numberFrom(std::string_view text, int low, int high)
+{
+    int value = 0;
+    const auto end = text.data() + text.size();
+    const auto [tail, error] = std::from_chars(text.data(), end, value);
+    if (error != std::errc{} || tail != end || value < low || value > high) return {};
+    return value;
+}
+
+std::optional<CardSide> sideFrom(const std::string& text)
+{
+    if (text == "f") return CardSide::Front;
+    if (text == "b") return CardSide::Back;
+    return {};
+}
+
+std::optional<RivalDifficulty> difficulty(const std::string& text)
+{
+    if (text == "easy") return RivalDifficulty::Easy;
+    if (text == "standard") return RivalDifficulty::Standard;
+    if (text == "hard") return RivalDifficulty::Hard;
+    return {};
+}
+
+std::string label(const Player& player)
+{
+    return player.name() + " (" + toString(player.color()) + ")";
+}
+
+void showBoard(std::ostream& out, const Game& game, std::size_t seat,
+               const std::vector<Coord>& spots = {})
 {
     std::vector<display::PlacedTile> tiles;
-    for (const auto& ev : game.events()) {
-        if (const auto* e = std::get_if<CampPlaced>(&ev); e && e->seat == seat)
-            tiles.push_back({{0, 0}, e->card, e->side});
-        else if (const auto* e = std::get_if<CardPlaced>(&ev); e && e->seat == seat)
-            tiles.push_back({e->where, e->card, e->side});
+    for (const auto& event : game.events()) {
+        if (auto p = std::get_if<StarterPlaced>(&event); p && p->seat == seat)
+            tiles.push_back({{}, p->card, p->side});
+        if (auto p = std::get_if<CardPlaced>(&event); p && p->seat == seat)
+            tiles.push_back({p->where, p->card, p->side});
     }
-    return tiles;
+    out << "Board (x right, y down)\n";
+    display::showBoard2D(out, game.catalog(), tiles, spots);
+    display::showLegend(out);
 }
 
-std::optional<std::string> read(std::istream& input, std::ostream& output, const char* prompt)
+void showSymbols(std::ostream& out, const ResourceBag& bag)
 {
-    output << prompt << std::flush;
-    std::string line;
-    if (!std::getline(input, line)) {
-        return std::nullopt;
-    }
-
-    const auto first = line.find_first_not_of(" \t\r");
-    if (first == std::string::npos) {
-        return std::string{};
-    }
-    const auto last = line.find_last_not_of(" \t\r");
-    line = line.substr(first, last - first + 1);
-    if (line == "q" || line == "Q") {
-        return std::nullopt;
-    }
-    return line;
+    if (bag.empty()) out << " none";
+    for (auto [symbol, count] : bag) out << " | " << toString(symbol) << ' ' << count;
+    out << '\n';
 }
 
-std::optional<Side> sideFrom(char letter)
+void showScores(std::ostream& out, const Game& game, bool boards)
 {
-    if (letter == 'f' || letter == 'F') {
-        return Side::Front;
-    }
-    if (letter == 'b' || letter == 'B') {
-        return Side::Back;
-    }
-    return std::nullopt;
-}
-
-bool atEnd(std::istringstream& command)
-{
-    command >> std::ws;
-    return command.eof();
-}
-
-std::optional<int> numberFrom(const std::string& line, int low, int high)
-{
-    std::istringstream command(line);
-    int value = 0;
-    if (command >> value && value >= low && value <= high && atEnd(command)) {
-        return value;
-    }
-    return std::nullopt;
-}
-
-void showPublicGoals(std::ostream& output, const Game& game)
-{
-    output << "Public goals\n";
-    for (const auto goal : game.publicGoals()) {
-        output << "  ";
-        showGoal(output, goal);
-    }
-}
-
-void showHand(std::ostream& output, const Game& game, const char* heading)
-{
-    output << heading << '\n';
-    const auto& hand = game.activePlayer().hand;
-    for (std::size_t i = 0; i < hand.size(); ++i) {
-        const auto& card = game.catalog().at(hand[i]);
-        output << "  " << i + 1 << "  " << card.name << " | ";
-        showFace(output, card, Side::Front);
-        output << "\n     ";
-        showFace(output, card, Side::Back);
-        output << '\n';
-    }
-}
-
-void showMarket(std::ostream& output, const Game& game)
-{
-    output << "Market\n";
-    for (std::size_t i = 0; i < drawSources.size(); ++i) {
-        const auto source = drawSources[i];
-        output << "  " << i + 1 << "  " << sourceName(source) << " | ";
-        if (source == Source::FieldDeck || source == Source::SurveyDeck) {
-            const auto kind = source == Source::FieldDeck ? Kind::Field : Kind::Survey;
-            output << game.market().deckSize(kind) << " left";
-            if (auto k = game.market().topKingdom(game.catalog(), kind)) output << " | back: " << baseName(*k);
-        } else if (const auto visible = game.market().visible(source)) {
-            const auto& card = game.catalog().at(*visible);
-            output << card.name << " | ";
-            showFace(output, card, Side::Front);
+    out << "Scores\n";
+    std::size_t seat = 0;
+    for (const auto& row : game.scores()) {
+        out << "  " << row.name;
+        if (row.color) out << " (" << toString(*row.color) << ')';
+        if (seat == game.firstPlayer()) out << " [FIRST]";
+        out << " | " << row.immediateScore << " pts";
+        if (row.isRival) {
+            const auto& rival = *game.rival();
+            out << " | " << rival.difficultyLabel() << " | drafted " << rival.draftedCards().size()
+                << " | resources";
+            showSymbols(out, rival.resources());
         } else {
-            output << "empty";
+            out << '\n';
+            if (boards) {
+                out << "Visible symbols";
+                showSymbols(out, game.playerAt(seat).board().visibleCounts(game.catalog()));
+                showBoard(out, game, seat);
+            }
         }
-        output << '\n';
+        ++seat;
     }
 }
 
-bool handoff(std::istream& input, std::ostream& output, const Player& next)
+void showObjective(std::ostream& out, const Objective& objective)
 {
-    output << std::string(60, '\n') << "Pass the keyboard to " << next.name << ".\n";
-    while (const auto line = read(input, output, "Enter when ready or q to quit > ")) {
-        if (line->empty()) {
-            return true;
-        }
-    }
-    return false;
+    out << '#' << objective.id() << ' ' << objective.name() << " | " << objective.pointsPerMatch()
+        << " pts/match | " << objective.description() << '\n';
 }
 
-bool setupTurn(std::istream& input, std::ostream& output, Game& game)
+void showPublic(std::ostream& out, const Game& game)
+{
+    out << "Public Objectives\n";
+    for (auto id : game.publicObjectives()) showObjective(out, game.objectives().at(id));
+}
+
+void showBoth(std::ostream& out, const Card& card)
+{
+    display::showCard(out, card);
+    out << "\n    ";
+    display::showCardFace(out, card, CardSide::Back);
+    out << '\n';
+}
+
+void showHand(std::ostream& out, const Game& game)
+{
+    out << "Hand\n";
+    for (auto id : game.activePlayer().hand()) showBoth(out, game.catalog().at(id));
+}
+
+void showMarket(std::ostream& out, const Game& game)
+{
+    out << "Market\n";
+    const auto& market = game.market();
+    int index = 0;
+    for (auto source : kAllDrawSources) {
+        out << ++index << "  " << toString(source) << " | ";
+        if (source == DrawSource::ResourceDeck || source == DrawSource::GoldDeck) {
+            const auto kind = source == DrawSource::ResourceDeck ? CardCategory::Resource : CardCategory::Gold;
+            out << market.deckSize(kind) << " left";
+            if (auto k = market.topKingdom(game.catalog(), kind)) out << " | back: " << toString(*k);
+        } else if (auto id = market.visible(source)) {
+            display::showCard(out, game.catalog().at(*id));
+        } else {
+            out << "empty";
+        }
+        out << '\n';
+    }
+}
+
+void showTurn(std::ostream& out, const Game& game)
 {
     const auto& player = game.activePlayer();
-    const auto& camp = game.catalog().at(player.camp);
-    output << "\nSetup for " << player.name << " | " << camp.name << " at (0,0)\n  ";
-    showFace(output, camp, Side::Front);
-    output << "\n  ";
-    showFace(output, camp, Side::Back);
-    output << '\n';
-    std::optional<Side> locked;
-    while (!locked) {
-        auto choice = read(input, output, "Lock starter before revealing goals [f/b] > ");
-        if (!choice) return false;
-        if (choice->size() == 1) locked = sideFrom(choice->front());
+    out << "\nRound " << game.round() << " | ";
+    switch (game.stage()) {
+    case RoundStage::Regular: out << "Regular"; break;
+    case RoundStage::Closing: out << "Closing | Finish this round, then play one final round."; break;
+    case RoundStage::Final: out << "Final round!"; break;
     }
-    showPublicGoals(output, game);
-    showHand(output, game, "Opening hand");
-    output << "Choose a private goal\n";
-    for (std::size_t i = 0; i < player.offeredGoals.size(); ++i) {
-        output << "  " << i + 1 << "  ";
-        showGoal(output, player.offeredGoals[i]);
-    }
-    while (auto choice = read(input, output, "Secret goal [1/2] > ")) {
-        if (auto n = numberFrom(*choice, 1, 2)) return bool(game.setup(game.actor(), *locked, *n - 1));
-    }
-    return false;
+    out << " | " << label(player) << (game.actor() == game.firstPlayer() ? " [FIRST]" : "") << '\n';
+    showScores(out, game, false);
+    showPublic(out, game);
+    out << "Secret Objective\n";
+    showObjective(out, game.objectives().at(*player.secretObjective()));
+    out << "Visible symbols";
+    showSymbols(out, player.board().visibleCounts(game.catalog()));
+    showBoard(out, game, game.actor());
+    showMarket(out, game);
+    showHand(out, game);
+    if (game.canRest()) out << "No legal placement. Enter rest to end your turn.\n";
 }
 
-void showTurn(std::ostream& output, const Game& game)
+void showResult(std::ostream& out, const Game& game)
 {
-    const auto& player = game.activePlayer();
-    output << "\nRound " << game.round() << " | Target " << game.rules().scoreTarget()
-           << " | " << player.name << "\n";
-    if (game.stage() == RoundStage::Final) {
-        output << (game.drawAllowed() ? "Final round. Draw if available.\n"
-                                      : "Final round. Human players do not draw this round.\n");
-    } else if (game.stage() == RoundStage::Closing) {
-        output << "Finish this round, then play one final round.\n";
-    }
-    output << "Scores";
-    for (const auto& summary : game.scores()) {
-        output << " | " << summary.name << ' ' << summary.immediate;
-    }
-    output << '\n';
-    showPublicGoals(output, game);
-    output << "Your goal\n  ";
-    showGoal(output, *player.privateGoal);
-
-    output << "Map (x right, y down)\n";
-    showBoard2D(output, game.catalog(), orderedBoard(game, game.actor()));
-    showLegend(output);
-    for (const auto& [position, tile] : player.board.tiles()) {
-        const auto& card = game.catalog().at(tile.card);
-        output << "  (" << position.x << ',' << position.y << ") " << card.name << " | ";
-        showFace(output, card, tile.side, tile.covered);
-        output << '\n';
-    }
-    const auto visible = player.board.visible(game.catalog());
-    output << "Visible";
-    for (std::size_t i = 0; i < visible.size(); ++i) {
-        if (visible[i] != 0) {
-            output << " | " << baseName(static_cast<Symbol>(i)) << ' ' << visible[i];
-        }
-    }
-    output << '\n';
-    if (game.rival()) {
-        output << "Tybor resources";
-        for (std::size_t i = 0; i < game.rival()->habitatVisits.size(); ++i) {
-            output << " | " << baseName(static_cast<Symbol>(i)) << ' ' << game.rival()->habitatVisits[i];
-        }
-        output << '\n';
-    }
-    showHand(output, game, "Hand");
-    if (game.drawAllowed()) {
-        showMarket(output, game);
-    }
-}
-
-bool placementTurn(std::istream& input, std::ostream& output, Game& game)
-{
-    showTurn(output, game);
-    if (game.canRest()) {
-        output << "No legal placement. Enter rest to finish the placement step.\n";
-    }
-
-    while (const auto line = read(input, output, "l CARD f|b | p CARD f|b X Y | boards | style color|unicode|ascii | q > ")) {
-        if (*line == "boards") {
-            const auto scores = game.scores();
-            for (std::size_t s = 0; s < scores.size(); ++s) {
-                output << "\n--- " << scores[s].name << " (" << scores[s].immediate << " pts)"
-                       << (!game.rival() && s == game.firstPlayer() ? " [FIRST]" : "") << " ---\n";
-                if (game.rival() && s == 1) {
-                    output << "  (Automated rival - no board)\n";
-                } else {
-                    showBoard2D(output, game.catalog(), orderedBoard(game, s));
-                }
-            }
-            continue;
-        }
-        if (line->rfind("style ", 0) == 0) {
-            if (display::setStyleByName(line->substr(6))) {
-                showBoard2D(output, game.catalog(), orderedBoard(game, game.actor()));
-            } else {
-                output << "Use style color, style unicode, or style ascii.\n";
-            }
-            continue;
-        }
-        if (*line == "rest") {
-            const auto action = game.rest(game.actor());
-            if (action) {
-                return true;
-            }
-            output << action.error << '\n';
-            continue;
-        }
-
-        std::istringstream command(*line);
-        std::string verb;
-        int handNumber = 0;
-        char face = '\0';
-        Coord where{};
-        const auto& hand = game.activePlayer().hand;
-        if (!(command >> verb >> handNumber >> face) || !sideFrom(face) ||
-            handNumber < 1 || static_cast<std::size_t>(handNumber) > hand.size() ||
-            (verb != "l" && verb != "p") ||
-            (verb == "p" && !(command >> where.x >> where.y)) || !atEnd(command)) {
-            output << "Use l CARD f|b or p CARD f|b X Y with a listed hand number.\n";
-            continue;
-        }
-
-        const auto card = hand[static_cast<std::size_t>(handNumber) - 1];
-        const auto side = *sideFrom(face);
-        if (verb == "l") {
-            const auto positions = game.activePlayer().board.previews(game.catalog(), card, side);
-            if (!positions.empty()) {
-                std::vector<Coord> coords;
-                coords.reserve(positions.size());
-                for (const auto& [point, _] : positions) coords.push_back(point);
-                showBoard2D(output, game.catalog(), orderedBoard(game, game.actor()), coords);
-            }
-            output << "Legal coordinates";
-            if (positions.empty()) {
-                output << " | none";
-            }
-            for (const auto& [point, preview] : positions) {
-                output << " | (" << point.x << ',' << point.y << ") +"
-                       << preview.points << " pts, covers " << preview.covered.size();
-            }
-            output << '\n';
-            continue;
-        }
-
-        const auto action = game.place(game.actor(), card, side, where);
-        if (action) {
-            output << "Placed " << game.catalog().at(card).name << " | +" << action.points << " pts\n";
-            return true;
-        }
-        output << action.error << '\n';
-    }
-    return false;
-}
-
-bool drawTurn(std::istream& input, std::ostream& output, Game& game)
-{
-    while (const auto line = read(input, output, "Draw a market source [1-6] or q > ")) {
-        if (const auto selected = numberFrom(*line, 1, static_cast<int>(drawSources.size()))) {
-            const auto action = game.draw(game.actor(), drawSources[*selected - 1]);
-            if (action) {
-                output << "You drew " << game.catalog().at(*action.card).name << ".\n";
-                return true;
-            }
-            output << action.error << '\n';
-        } else {
-            output << "Enter a listed source number.\n";
-        }
-    }
-    return false;
-}
-
-void showResult(std::ostream& output, const Game& game)
-{
-    output << "\nFinal scores";
+    out << "\nFinal scores | ";
     switch (*game.endReason()) {
-        case EndReason::Stalemate: output << " | no legal moves for a full round"; break;
-        case EndReason::ScoreTarget: output << " | score target reached"; break;
-        case EndReason::EmptyDecks: output << " | both decks emptied"; break;
+    case EndReason::ScoreTarget: out << "Score target reached\n"; break;
+    case EndReason::EmptyDecks: out << "Both decks empty\n"; break;
+    case EndReason::Stalemate: out << "Stalemate\n"; break;
     }
-    output << '\n';
     const auto& result = *game.result();
     for (const auto& row : result.rows) {
-        output << "  " << row.name << " | total " << row.total()
-               << " | immediate " << row.immediate << '\n';
-        for (const auto& goal : row.goals) {
-            output << "    " << goal.name << " | " << goal.groups << " groups | "
-                   << goal.points << " pts\n";
+        out << row.name;
+        if (row.color) out << " (" << toString(*row.color) << ')';
+        out << " | total " << row.total() << " | immediate " << row.immediateScore
+            << " | objective points " << row.objectivePoints() << '\n';
+        for (const auto& obj : row.objectives) {
+            out << (obj.isPublic ? "  [Public] " : "  [Secret] ") << obj.name << " | "
+                << obj.matches << " matches | " << obj.points << " pts\n";
         }
     }
-
-    output << (result.winners.size() > 1 ? "Tie" : "Winner");
-    for (const auto winner : result.winners) {
-        output << " | " << result.rows[winner].name;
-    }
-    output << '\n';
+    out << (result.sharedVictory ? "Tie" : "Winner");
+    for (auto i : result.winners) out << " | " << result.rows[i].name;
+    out << '\n';
+    if (result.decidedByTieBreaker)
+        out << (game.rival() ? "Tie-breaker: Tybor wins ties.\n" : "Tie-breaker: higher objective points.\n");
 }
 
-bool play(std::istream& input, std::ostream& output, Game& game)
+void rivalTurn(std::ostream& out, Game& game)
 {
-    while (game.phase() != Phase::Finished) {
-        if ((game.phase() == Phase::Setup || game.phase() == Phase::Place) &&
-            !game.rival() && !handoff(input, output, game.activePlayer())) {
-            return false;
+    auto i = game.events().size();
+    game.playRival();
+    bool moved = false;
+    for (; i < game.events().size(); ++i) {
+        if (auto event = std::get_if<RivalMoved>(&game.events()[i])) {
+            const auto& move = event->move;
+            out << "Tybor took " << game.catalog().at(move.cardId).name() << " from "
+                << toString(move.source) << " | " << explainDecision(move.decision)
+                << " | +" << move.points << " pts\n";
+            moved = true;
         }
-        switch (game.phase()) {
-            case Phase::Setup:
-                if (!setupTurn(input, output, game)) {
-                    return false;
-                }
-                break;
-            case Phase::Place:
-                if (!placementTurn(input, output, game)) {
-                    return false;
-                }
-                break;
-            case Phase::Draw:
-                if (!drawTurn(input, output, game)) {
-                    return false;
-                }
-                break;
-            case Phase::Rival: {
-                const auto cursor = game.events().size();
-                game.playRival();
-                bool moved = false;
-                for (auto i = cursor; i < game.events().size(); ++i) {
-                    if (auto move = std::get_if<TyborMove>(&game.events()[i])) {
-                        moved = true;
-                        output << "Tybor took " << game.catalog().at(move->card).name
-                               << " from " << sourceName(move->source) << " | "
-                               << explain(move->decision) << " | +" << move->points << " pts\n";
-                    }
-                }
-                if (!moved) output << "Tybor rested. No visible cards.\n";
-                break;
+    }
+    if (!moved) out << "Tybor rested (no visible cards).\n";
+}
+
+struct Preview {
+    CardId id = 0;
+    CardSide side = CardSide::Front;
+    std::vector<Coord> spots;
+};
+
+Preview listSpots(std::ostream& out, const Game& game, CardId id, CardSide side)
+{
+    Preview cache{id, side, {}};
+    const auto& board = game.activePlayer().board();
+    const auto positions = board.previews(game.catalog(), id, side);
+    if (positions.empty()) {
+        const auto& cost = game.catalog().at(id).cost(side);
+        const auto visible = board.visibleCounts(game.catalog());
+        if (!visible.contains(cost)) {
+            out << "Gold cost unmet. Missing";
+            for (auto [symbol, count] : cost) {
+                const int missing = count - visible.count(symbol);
+                if (missing > 0) out << " | " << missing << ' ' << toString(symbol);
             }
-            case Phase::Finished:
-                break;
+            out << '\n';
+        } else {
+            out << "No open diagonal corner within the map limit.\n";
         }
+        return cache;
     }
-
-    showResult(output, game);
-    while (const auto line = read(input, output, "Enter for the main menu or q to quit > ")) {
-        if (line->empty()) {
-            return true;
-        }
+    for (const auto& entry : positions) cache.spots.push_back(entry.first);
+    showBoard(out, game, game.actor(), cache.spots);
+    std::size_t index = 0;
+    for (const auto& [point, preview] : positions) {
+        out << '[' << ++index << "] (" << point.x << ", " << point.y << ") +"
+            << preview.points << " pts, covers " << preview.covered.size() << '\n';
     }
-    return false;
+    return cache;
 }
 
-std::optional<std::vector<std::string>> readNames(std::istream& input, std::ostream& output, int count)
+enum class Navigation { Menu, Quit };
+
+class Console {
+public:
+    Console(std::istream& input, std::ostream& output) : in(input), out(output) {}
+    void menu(std::uint32_t& seed, RuleConfig rules);
+
+private:
+    std::string read(const std::string& prompt);
+    bool common(const std::string& line);
+    std::vector<PlayerConfig> players(int count);
+    void play(Game& game);
+    void place(Game& game);
+    void draw(Game& game);
+    void setup(Game& game);
+    void wait(const std::string& prompt);
+
+    std::istream& in;
+    std::ostream& out;
+};
+
+std::string Console::read(const std::string& prompt)
 {
-    std::vector<std::string> names;
-    while (names.size() < static_cast<std::size_t>(count)) {
-        output << "Player " << names.size() + 1;
-        auto name = read(input, output, " name > ");
-        if (!name) {
-            return std::nullopt;
-        }
-        const bool controls = std::any_of(name->begin(), name->end(), [](unsigned char ch) {
-            return ch < 32 || ch == 127;
-        });
-        if (name->empty() || name->size() > 60 || controls) {
-            output << "Enter a name of 1 to 60 bytes without control characters.\n";
+    out << prompt << std::flush;
+    std::string line;
+    if (!std::getline(in, line)) throw Navigation::Quit;
+    const auto first = line.find_first_not_of(" \t\r\n\v\f");
+    if (first == std::string::npos) return {};
+    return line.substr(first, line.find_last_not_of(" \t\r\n\v\f") - first + 1);
+}
+
+bool Console::common(const std::string& line)
+{
+    std::istringstream command(line);
+    std::string verb;
+    command >> verb;
+    if (verb == "style") {
+        std::string name;
+        std::getline(command, name);
+        if (display::setStyleByName(name))
+            out << "Style: " << display::styleName(display::currentStyle()) << '\n';
+        else out << "Use style color, style unicode or style ascii.\n";
+    } else if (line == "help" || line == "?") {
+        out << "1 vs Tybor (easy/standard/hard) or 2-4 local players. Choose a name and pawn color.\n"
+               "Choose Starter front (f) or back (b), then secret objective 1 or 2.\n"
+               "l ID f|b       List legal spots for a hand card by ID\n"
+               "p #N or p N    Place at spot N from the last list\n"
+               "p ID f|b X Y   Place directly (x right, y down)\n"
+               "rest           End turn if no placement is legal\n"
+               "Draw 1-6       Select a market source when prompted\n"
+               "boards | show or redraw | style color|unicode|ascii | help or ? | menu | q or quit\n";
+    } else if (line == "menu" || line == "q" || line == "quit") {
+        const bool menuRequested = line == "menu";
+        const auto answer = lower(read(menuRequested ? "Return to main menu? [y/N] > " : "Quit game? [y/N] > "));
+        if (answer == "y" || answer == "yes") throw menuRequested ? Navigation::Menu : Navigation::Quit;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+std::vector<PlayerConfig> Console::players(int count)
+{
+    std::vector<PlayerConfig> list;
+    constexpr PawnColor colors[]{PawnColor::Red, PawnColor::Blue, PawnColor::Green, PawnColor::Yellow};
+    out << "Use /cancel or /quit to return to the main menu.\n";
+    while (static_cast<int>(list.size()) < count) {
+        auto name = read("Player " + std::to_string(list.size() + 1) + " name > ");
+        const auto key = lower(name);
+        if (key == "/cancel" || key == "/quit") throw Navigation::Menu;
+        if (name.empty() || name.size() > 60 ||
+            std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32 || c == 127; })) {
+            out << "Enter a name of 1 to 60 bytes without control characters.\n";
             continue;
         }
-        names.push_back(std::move(*name));
+        if (count == 1 && key == "tybor") {
+            out << "Tybor is reserved for the solo rival.\n";
+            continue;
+        }
+        if (std::any_of(list.begin(), list.end(), [&](const auto& p) { return lower(p.name) == key; })) {
+            out << "Duplicate name. Choose another name.\n";
+            continue;
+        }
+        std::vector<PawnColor> available;
+        out << "Available colors";
+        for (auto color : colors) {
+            if (std::any_of(list.begin(), list.end(), [&](const auto& p) { return p.color == color; })) continue;
+            available.push_back(color);
+            out << " | " << static_cast<int>(color) + 1 << ' ' << toString(color);
+        }
+        out << '\n';
+        for (;;) {
+            const auto choice = lower(read("Pawn color (Enter for first available) > "));
+            if (choice == "/cancel" || choice == "/quit") throw Navigation::Menu;
+            auto it = std::find_if(available.begin(), available.end(), [&](PawnColor color) {
+                return choice.empty() || choice == lower(toString(color)) ||
+                       choice == std::to_string(static_cast<int>(color) + 1);
+            });
+            if (it != available.end()) {
+                list.push_back({name, *it});
+                break;
+            }
+            out << "Invalid or already taken color. Choose an available number or name.\n";
+        }
     }
-    return names;
+    return list;
+}
+
+void Console::wait(const std::string& prompt)
+{
+    for (;;) {
+        const auto choice = lower(read(prompt));
+        if (choice.empty()) return;
+        if (choice == "q" || choice == "quit") throw Navigation::Quit;
+        out << "Press Enter or type q to quit.\n";
+    }
+}
+
+void Console::setup(Game& game)
+{
+    const auto& player = game.activePlayer();
+    const bool starter = game.phase() == Phase::SetupStarter;
+    if (starter) {
+        showBoth(out, game.catalog().at(player.starterCard()));
+    } else {
+        showPublic(out, game);
+        out << "Opening ";
+        showHand(out, game);
+        out << "Secret Objectives\n";
+        int index = 0;
+        for (auto id : player.offeredObjectives()) {
+            out << ++index << "  ";
+            showObjective(out, game.objectives().at(id));
+        }
+    }
+    for (;;) {
+        const auto line = lower(read(starter ? label(player) + " - choose starter side [f/b] (help/menu/q) > "
+                                             : "Choose secret objective [1/2] (help/menu/q) > "));
+        if (common(line)) continue;
+        ActionResult action;
+        if (starter) {
+            const auto side = sideFrom(line);
+            if (!side) {
+                out << "Choose f for front or b for back.\n";
+                continue;
+            }
+            action = game.chooseStarterSide(game.actor(), *side);
+        } else {
+            const auto choice = numberFrom(line, 1, 2);
+            if (!choice) {
+                out << "Choose secret objective 1 or 2.\n";
+                continue;
+            }
+            action = game.chooseSecretObjective(game.actor(), *choice - 1);
+        }
+        if (action) return;
+        out << action.error << '\n';
+    }
+}
+
+void Console::place(Game& game)
+{
+    showTurn(out, game);
+    Preview cache;
+    const int limit = Board::kBoardLimit;
+    for (;;) {
+        const auto line = lower(read("Place (l/p/rest/boards/show/help/menu/q) > "));
+        if (common(line)) continue;
+        if (line == "boards") {
+            showScores(out, game, true);
+            continue;
+        }
+        if (line == "show" || line == "redraw") {
+            showTurn(out, game);
+            continue;
+        }
+        if (line == "rest") {
+            const auto action = game.rest(game.actor());
+            if (action) return;
+            out << action.error << '\n';
+            continue;
+        }
+
+        std::istringstream command(line);
+        std::vector<std::string> words;
+        for (std::string word; command >> word;) words.push_back(word);
+        CardId id;
+        CardSide side;
+        Coord where;
+        if (words.size() == 2 && words[0] == "p") {
+            if (cache.spots.empty()) {
+                out << "No preview cached. Use l ID f|b first.\n";
+                continue;
+            }
+            std::string_view index = words[1];
+            if (index.front() == '#') index.remove_prefix(1);
+            const auto n = numberFrom(index, 1, static_cast<int>(cache.spots.size()));
+            if (!n) {
+                out << "Preview index out of range.\n";
+                continue;
+            }
+            id = cache.id;
+            side = cache.side;
+            where = cache.spots[*n - 1];
+        } else if ((words.size() == 3 && words[0] == "l") || (words.size() == 5 && words[0] == "p")) {
+            if (words[0] == "l") cache = {};
+            const auto card = numberFrom(words[1], 1, std::numeric_limits<int>::max());
+            const auto face = sideFrom(words[2]);
+            if (!card || !game.activePlayer().hasCardInHand(*card) || !face) {
+                out << "Use a card ID from your hand and side f or b.\n";
+                continue;
+            }
+            id = *card;
+            side = *face;
+            if (words[0] == "l") {
+                cache = listSpots(out, game, id, side);
+                continue;
+            }
+            const auto x = numberFrom(words[3], -limit, limit);
+            const auto y = numberFrom(words[4], -limit, limit);
+            if (!x || !y) {
+                out << "Invalid coordinates. Use integers from " << -limit << " to " << limit << ".\n";
+                continue;
+            }
+            where = {*x, *y};
+        } else {
+            out << "Use l ID f|b, p ID f|b X Y or p #N. Type help for commands.\n";
+            continue;
+        }
+        const auto action = game.place(game.actor(), id, side, where);
+        if (action) {
+            out << "Placed " << game.catalog().at(id).name() << " | +" << action.points << " pts\n";
+            return;
+        }
+        auto message = action.error;
+        const auto pos = message.find("closed");
+        if (pos != std::string::npos) message.replace(pos, 6, "hidden");
+        out << message << '\n';
+    }
+}
+
+void Console::draw(Game& game)
+{
+    for (;;) {
+        showMarket(out, game);
+        const auto line = lower(read("Draw [1-6] (help/menu/q) > "));
+        if (common(line)) continue;
+        const auto source = numberFrom(line, 1, 6);
+        if (!source) {
+            out << "Choose a market source from 1 to 6.\n";
+            continue;
+        }
+        const auto action = game.draw(game.actor(), kAllDrawSources[*source - 1]);
+        if (!action) {
+            out << action.error << '\n';
+            continue;
+        }
+        out << "You drew ";
+        display::showCard(out, game.catalog().at(*action.card));
+        out << '\n';
+        if (!game.rival()) wait("Press Enter to end turn > ");
+        return;
+    }
+}
+
+void Console::play(Game& game)
+{
+    out << "First player: " << label(game.playerAt(game.firstPlayer())) << '\n';
+    if (const auto* rival = game.rival()) {
+        out << "Tybor difficulty: " << rival->difficultyLabel()
+            << " | starting resources: " << rival->draftedCards().size()
+            << " | starting score: +" << rival->startingScore() << '\n';
+    }
+    for (;;) {
+        if (!game.rival() && (game.phase() == Phase::SetupObjective || game.phase() == Phase::Place)) {
+            out << std::string(60, '\n');
+            wait("Press Enter when " + game.activePlayer().name() + " is ready (or q to quit) > ");
+        }
+        switch (game.phase()) {
+        case Phase::SetupStarter:
+        case Phase::SetupObjective: setup(game); break;
+        case Phase::Place: place(game); break;
+        case Phase::Draw: draw(game); break;
+        case Phase::Rival: rivalTurn(out, game); break;
+        case Phase::Finished:
+            showResult(out, game);
+            wait("Press Enter for main menu or q to quit > ");
+            return;
+        }
+    }
+}
+
+void Console::menu(std::uint32_t& seed, RuleConfig rules)
+{
+    out << "\nCodex Naturalis v3.0\n1 vs Tybor (easy/standard/hard) | 2-4 local players | style color|unicode|ascii\n";
+    const auto line = lower(read("Players [1-4] (help/q) > "));
+    if (line == "q" || line == "quit") throw Navigation::Quit;
+    if (line == "menu" || common(line)) return;
+    auto count = numberFrom(line, 1, 4);
+    auto level = difficulty(line);
+    if (level || line == "tybor") count = 1;
+    if (!count) {
+        out << "Enter a player count from 1 to 4.\n";
+        return;
+    }
+    if (*count == 1) {
+        while (!level) {
+            const auto choice = lower(read("Tybor difficulty [easy/standard/hard] (default: standard) > "));
+            level = difficulty(choice.empty() ? "standard" : choice);
+            if (!level) out << "Invalid difficulty. Choose easy, standard or hard.\n";
+        }
+        rules.rivalDifficulty = *level;
+    }
+    auto configs = players(*count);
+    Game game(std::move(configs), seed++, rules);
+    play(game);
 }
 
 }  // namespace
 
 int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, RuleConfig rules)
 {
-    output << "Codex Naturalis V2.0\n1 vs Tybor | 2-4 local players\n";
+    Console console(input, output);
     for (;;) {
-        output << "Base 102 | 20 points | Solo Tybor: easy / standard / hard | Type style color|unicode|ascii\n";
-        const auto line = read(input, output, "Players [1-4] or q > ");
-        if (!line) break;
-        if (line->rfind("style ", 0) == 0) {
-            if (!display::setStyleByName(line->substr(6)))
-                output << "Use style color, style unicode, or style ascii.\n";
-            continue;
-        }
-        auto selected = rules;
-        std::optional<int> playerCount;
-        if (*line == "tybor" || *line == "standard" || *line == "easy" || *line == "hard") {
-            const auto lvl = *line == "easy" ? Opponent::Easy :
-                             *line == "hard" ? Opponent::Hard : Opponent::Standard;
-            selected = RuleConfig::foundation(lvl);
-            output << "Tybor | Base 102 | " << *line << " | Beat Tybor to win.\n";
-            playerCount = 1;
-        } else {
-            playerCount = numberFrom(*line, 1, 4);
-        }
-        if (!playerCount) {
-            output << "Enter a player count from 1 to 4.\n";
-            continue;
-        }
-        const auto names = readNames(input, output, *playerCount);
-        if (!names) {
-            break;
-        }
-        Game game(*names, seed++, selected);
-        if (!play(input, output, game)) {
-            break;
+        try {
+            console.menu(seed, rules);
+        } catch (Navigation destination) {
+            if (destination == Navigation::Quit) return 0;
         }
     }
-
-    output << "Goodbye.\n";
-    return 0;
 }
 
-}  // namespace canopy
+}  // namespace codex

@@ -1,39 +1,40 @@
 #pragma once
 
-#include "core/cards.hpp"
+#include "core/card.hpp"
 
 #include <cstdint>
 #include <optional>
 #include <vector>
 
-namespace canopy {
+namespace codex {
 
-enum class Source { FieldA, FieldB, FieldDeck, SurveyA, SurveyB, SurveyDeck };
+enum class DrawSource { ResourceA, ResourceB, ResourceDeck, GoldA, GoldB, GoldDeck };
 
-inline constexpr std::array<Source, 6> drawSources{
-    Source::FieldA, Source::FieldB, Source::FieldDeck,
-    Source::SurveyA, Source::SurveyB, Source::SurveyDeck
+inline constexpr std::array<DrawSource, 6> kAllDrawSources{
+    DrawSource::ResourceA, DrawSource::ResourceB, DrawSource::ResourceDeck,
+    DrawSource::GoldA, DrawSource::GoldB, DrawSource::GoldDeck
 };
 
-const char* sourceName(Source source);
+const char* toString(DrawSource source);
 
 struct DeckOrder {
-    std::vector<CardId> field;
-    std::vector<CardId> survey;
+    std::vector<CardId> resource;
+    std::vector<CardId> gold;
 };
 
-DeckOrder shuffledSupply(const Catalog& catalog, std::uint32_t seed);
+DeckOrder shuffledDeckOrder(const CardCatalog& catalog, std::uint32_t seed);
 
 class Market {
 public:
-    Market(const Catalog& catalog, DeckOrder decks);
-    bool canDraw(Source source) const;
-    bool canDraw() const;
+    static void validate(const CardCatalog&, const DeckOrder&);
+    Market(const CardCatalog& catalog, DeckOrder decks);
+    bool canDraw(DrawSource source) const;
+    bool canDrawAny() const;
     bool decksEmpty() const;
-    std::optional<Symbol> topKingdom(const Catalog&,Kind) const;
-    std::size_t deckSize(Kind kind) const;
-    std::optional<CardId> visible(Source source) const;
-    std::optional<CardId> draw(Source source);
+    std::optional<Kingdom> topKingdom(const CardCatalog&, CardCategory) const;
+    std::size_t deckSize(CardCategory kind) const;
+    std::optional<CardId> visible(DrawSource source) const;
+    std::optional<CardId> draw(DrawSource source);
 
 private:
     struct Row {
@@ -43,10 +44,4 @@ private:
     std::array<Row, 2> rows_;
 };
 
-struct Rival {
-    int points = 0;
-    std::array<int, 4> habitatVisits{};
-    std::vector<CardId> drafted;
-};
-
-}  // namespace canopy
+}  // namespace codex

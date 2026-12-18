@@ -1,13 +1,13 @@
 #include "console/display.hpp"
 
-#include "core/scoring.hpp"
-
 #include <algorithm>
+#include <cctype>
 #include <limits>
 #include <ostream>
 #include <string>
+#include <string_view>
 
-namespace canopy::display {
+namespace codex::display {
 namespace {
 
 constexpr const char* kReset = "\033[0m";
@@ -18,27 +18,25 @@ constexpr const char* kBrightWhite = "\033[1;37m";
 const char* symbolColor(Symbol s)
 {
     switch (s) {
-    case Symbol::Fern: return "\033[1;32m";    // Plant: green
-    case Symbol::Rain: return "\033[1;36m";    // Animal: cyan/blue
-    case Symbol::Clay: return "\033[1;31m";    // Fungi: red
-    case Symbol::Wind: return "\033[1;35m";    // Insect: magenta/purple
-    case Symbol::Track: return "\033[1;33m";   // Quill: gold
-    case Symbol::Sketch: return "\033[1;34m";  // Inkwell: blue
-    case Symbol::Call: return "\033[1;37m";    // Manuscript: white
-    case Symbol::Blank: return "\033[37m";
-    case Symbol::Closed: return kDim;
+    case Symbol::Plant: return "\033[1;32m";    // Plant: green
+    case Symbol::Animal: return "\033[1;36m";    // Animal: cyan/blue
+    case Symbol::Fungi: return "\033[1;31m";    // Fungi: red
+    case Symbol::Insect: return "\033[1;35m";    // Insect: magenta/purple
+    case Symbol::Quill: return "\033[1;33m";   // Quill: gold
+    case Symbol::Inkwell: return "\033[1;34m";  // Inkwell: blue
+    case Symbol::Manuscript: return "\033[1;37m";    // Manuscript: white
     }
     return "";
 }
 
 const char* cardBorderColor(const Card& card)
 {
-    if (card.kind == Kind::Base) return kBoldYellow;
-    switch (card.habitat) {
-    case Symbol::Fern: return "\033[32m";
-    case Symbol::Rain: return "\033[36m";
-    case Symbol::Clay: return "\033[31m";
-    case Symbol::Wind: return "\033[35m";
+    if (card.category() == CardCategory::Starter) return kBoldYellow;
+    switch (toSymbol(*card.kingdom())) {
+    case Symbol::Plant: return "\033[32m";
+    case Symbol::Animal: return "\033[36m";
+    case Symbol::Fungi: return "\033[31m";
+    case Symbol::Insect: return "\033[35m";
     default: return kBrightWhite;
     }
 }
@@ -46,15 +44,13 @@ const char* cardBorderColor(const Card& card)
 char symbolGlyph(Symbol s)
 {
     switch (s) {
-    case Symbol::Fern: return 'P';    // Plant
-    case Symbol::Rain: return 'A';    // Animal
-    case Symbol::Clay: return 'F';    // Fungi
-    case Symbol::Wind: return 'I';    // Insect
-    case Symbol::Track: return 'Q';   // Quill
-    case Symbol::Sketch: return 'K';  // Inkwell
-    case Symbol::Call: return 'M';    // Manuscript
-    case Symbol::Blank: return '.';
-    case Symbol::Closed: return 'x';
+    case Symbol::Plant: return 'P';    // Plant
+    case Symbol::Animal: return 'A';    // Animal
+    case Symbol::Fungi: return 'F';    // Fungi
+    case Symbol::Insect: return 'I';    // Insect
+    case Symbol::Quill: return 'Q';   // Quill
+    case Symbol::Inkwell: return 'K';  // Inkwell
+    case Symbol::Manuscript: return 'M';    // Manuscript
     }
     return ' ';
 }
@@ -72,8 +68,12 @@ Style& currentStyle()
     return style;
 }
 
-bool setStyleByName(const std::string& name)
+bool setStyleByName(std::string_view value)
 {
+    while (!value.empty() && std::isspace(static_cast<unsigned char>(value.front()))) value.remove_prefix(1);
+    while (!value.empty() && std::isspace(static_cast<unsigned char>(value.back()))) value.remove_suffix(1);
+    std::string name(value);
+    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     if (name == "color" || name == "enhanced" || name == "ansi") {
         currentStyle() = Style::Color;
         return true;
@@ -89,31 +89,36 @@ bool setStyleByName(const std::string& name)
     return false;
 }
 
-void showFace(std::ostream& output, const Card& card, Side side, std::bitset<4> covered)
+const char* styleName(Style style)
+{
+    return style == Style::Color ? "color" : style == Style::Unicode ? "unicode" : "ascii";
+}
+
+void showCardFace(std::ostream& output, const Card& card, CardSide side, std::bitset<4> covered)
 {
     const auto& face = card.face(side);
-    output << (side == Side::Front ? "f" : "b")
-           << " [NW/NE/SE/SW ";
-    for (std::size_t i = 0; i < face.ports.size(); ++i) {
-        if (i != 0) output << '/';
-        output << (covered.test(i) ? "covered" : baseName(face.ports[i]));
+    output << (side == CardSide::Front ? "Front" : "Back") << " [NW/NE/SE/SW ";
+    for (std::size_t i = 0; i < face.corners.size(); ++i) {
+        const auto& corner = face.corners[i];
+        if (i) output << '/';
+        output << (covered.test(i) ? "covered" : corner.isHidden() ? "hidden" :
+                   corner.symbol ? toString(*corner.symbol) : "empty");
     }
-    output << "; center " << baseName(face.center);
-    for (auto s : face.extra) if (s != Symbol::Blank) output << "/" << baseName(s);
+    output << " | center";
+    if (face.centerSymbols.empty()) output << " none";
+    for (auto symbol : face.centerSymbols) output << ' ' << toString(symbol);
     output << ']';
-    if (face.bonus == Bonus::Corners) output << " 2 per covered corner";
-    else if (face.bonus == Bonus::Evidence) output << " 1 per visible " << baseName(face.evidence);
-    else output << " +" << face.points;
-    for (int i = 0; i < 4; ++i) if (face.cost[i]) output << " | needs " << face.cost[i] << " " << baseName(Symbol(i));
+    if (const auto* bonus = card.bonus(side)) output << " | " << bonus->describe();
+    for (auto [symbol, count] : card.cost(side)) output << " | needs " << count << ' ' << toString(symbol);
 }
 
-void showGoal(std::ostream& output, std::size_t id)
+void showCard(std::ostream& output, const Card& card)
 {
-    const auto& goal = baseGoals().at(id);
-    output << goal.name << " | " << goal.points << " pts/group | " << goal.description << '\n';
+    output << '#' << card.id() << ' ' << card.name() << " | ";
+    showCardFace(output, card, CardSide::Front);
 }
 
-void showBoard2D(std::ostream& output, const Catalog& catalog,
+void showBoard2D(std::ostream& output, const CardCatalog& catalog,
                  const std::vector<PlacedTile>& orderedTiles,
                  const std::vector<Coord>& legalSpots,
                  Style style)
@@ -187,7 +192,7 @@ void showBoard2D(std::ostream& output, const Catalog& catalog,
         const int gx = t.where.x * kStepX;
         const int gy = t.where.y * kStepY;
         const char* bc = col ? cardBorderColor(card) : nullptr;
-        const char* topH = (card.kind == Kind::Survey && t.side == Side::Front) ? hzGold : hz;
+        const char* topH = (card.category() == CardCategory::Gold && t.side == CardSide::Front) ? hzGold : hz;
 
         for (int dy = 0; dy < kH; ++dy) {
             for (int dx = 0; dx < kW; ++dx) {
@@ -211,43 +216,44 @@ void showBoard2D(std::ostream& output, const Catalog& catalog,
         constexpr int cx[]{1, 7, 7, 1};
         constexpr int cy[]{1, 1, 3, 3};
         for (int i = 0; i < 4; ++i) {
-            const Symbol s = f.ports[i];
-            at(gx + cx[i], gy + cy[i]) = {std::string(1, symbolGlyph(s)), col ? symbolColor(s) : nullptr};
+            const auto& corner = f.corners[i];
+            const auto s = corner.symbol;
+            const char glyph = s ? symbolGlyph(*s) : corner.isHidden() ? 'x' : '.';
+            at(gx + cx[i], gy + cy[i]) = {std::string(1, glyph), col && s ? symbolColor(*s) : nullptr};
         }
 
         // Top badge: points or back marker
         std::string badge;
-        if (card.kind == Kind::Base) badge = (t.side == Side::Front ? "SF" : "SB");
-        else if (t.side == Side::Back) badge = "B";
-        else if (f.bonus == Bonus::Corners) badge = "2c";
-        else if (f.bonus == Bonus::Evidence) badge = std::string("1") + symbolGlyph(f.evidence);
-        else if (f.points > 0) badge = "+" + std::to_string(f.points);
-        if (!badge.empty()) {
+        if (card.category() == CardCategory::Starter) badge = (t.side == CardSide::Front ? "SF" : "SB");
+        else if (t.side == CardSide::Back) badge = "B";
+        else if (const auto* bonus = card.bonus(t.side)) badge = std::to_string(bonus->printedPoints());
+        if (!badge.empty() && badge.size() <= 3) {
             const int sx = gx + (kW - static_cast<int>(badge.size())) / 2;
             for (std::size_t k = 0; k < badge.size(); ++k) {
                 at(sx + static_cast<int>(k), gy + 1) = {std::string(1, badge[k]), col ? kBoldYellow : nullptr};
             }
         }
 
-        // Center permanent resources (up to 3 for starter cards)
-        std::vector<Symbol> csyms;
-        for (auto s : f.centers()) if (s != Symbol::Blank) csyms.push_back(s);
-        if (!csyms.empty()) {
+        // Only the middle row is clear of overlaps across all seven interior columns.
+        const auto coord = std::to_string(t.where.x) + "," + std::to_string(t.where.y);
+        const bool wide = coord.size() > 3 && coord.size() <= 7 && f.centerSymbols.size() <= 3;
+        const int symbolRow = gy + (wide ? 3 : 2);
+        const int coordRow = gy + (wide ? 2 : 3);
+        const auto& csyms = f.centerSymbols;
+        if (csyms.size() <= 7) {
             const int sx = gx + (kW - static_cast<int>(csyms.size())) / 2;
             for (std::size_t k = 0; k < csyms.size(); ++k) {
-                at(sx + static_cast<int>(k), gy + 2) = {
+                at(sx + static_cast<int>(k), symbolRow) = {
                     std::string(1, symbolGlyph(csyms[k])),
                     col ? symbolColor(csyms[k]) : nullptr
                 };
             }
         }
 
-        // Bottom line: compact coordinate tag (x,y) when it fits inside 5 chars
-        std::string coord = std::to_string(t.where.x) + "," + std::to_string(t.where.y);
-        if (coord.size() <= 5) {
+        if (coord.size() <= 3 || wide) {
             const int sx = gx + (kW - static_cast<int>(coord.size())) / 2;
             for (std::size_t k = 0; k < coord.size(); ++k) {
-                at(sx + static_cast<int>(k), gy + 3) = {std::string(1, coord[k]), col ? kDim : nullptr};
+                at(sx + static_cast<int>(k), coordRow) = {std::string(1, coord[k]), col ? kDim : nullptr};
             }
         }
     }
@@ -277,8 +283,8 @@ void showBoard2D(std::ostream& output, const Catalog& catalog,
 
 void showLegend(std::ostream& output, Style style)
 {
-    output << "  Legend: P=Plant A=Animal F=Fungi I=Insect | Q=Quill K=Inkwell M=Manuscript | .=open x=closed | ==Gold\n";
-    (void)style;
+    output << "  Legend: P=Plant A=Animal F=Fungi I=Insect | Q=Quill K=Inkwell M=Manuscript"
+           << " | .=empty x=hidden | " << (style == Style::Ascii ? "==Gold" : "═Gold") << '\n';
 }
 
-}  // namespace canopy::display
+}  // namespace codex::display
