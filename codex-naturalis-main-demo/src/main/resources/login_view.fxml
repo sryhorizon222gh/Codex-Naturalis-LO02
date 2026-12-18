@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.*?>
+<?import javafx.scene.*?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.effect.*?>
+<?import javafx.scene.image.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.text.*?>
+
+<AnchorPane prefHeight="400.0" prefWidth="600.0" xmlns="http://javafx.com/javafx/17.0.2-ea" xmlns:fx="http://javafx.com/fxml/1" fx:controller="it.polimi.ingsw.gc42.view.LoginViewController">
+    <children>
+        <VBox fx:id="container" alignment="CENTER" AnchorPane.bottomAnchor="0" AnchorPane.leftAnchor="0" AnchorPane.rightAnchor="0" AnchorPane.topAnchor="0">
+         <children>
+             <HBox fx:id="titleContainer" alignment="CENTER" spacing="30">
+                 <children>
+                     <ImageView fx:id="logoIcon" fitWidth="150.0" preserveRatio="true">
+                         <image>
+                             <Image url="@logo.png" />
+                         </image>
+                     </ImageView>
+                     <VBox fx:id="textContainer" alignment="CENTER" spacing="20.0">
+                         <Text fx:id="title" text="Welcome to Codex Naturalis!">
+                             <font>
+                                 <Font name="Tahoma Bold" size="25.0" />
+                             </font>
+                         </Text>
+                     </VBox>
+                 </children>
+             </HBox>
+             <VBox fx:id="commandsContainer" alignment="CENTER" maxWidth="200" spacing="30">
+                 <children>
+                     <VBox fx:id="loginContainer" alignment="CENTER" spacing="10">
+                         <children>
+                             <HBox alignment="CENTER_LEFT">
+                                 <children>
+                                     <Text text="Nickname:" textAlignment="LEFT">
+                                         <font>
+                                             <Font name="Tahoma Regular" size="16.0" />
+                                         </font>
+                                     </Text>
+                                 </children>
+                             </HBox>
+                             <TextField fx:id="nickNameTextArea" maxHeight="30" maxWidth="200" promptText="Enter your nickname">
+                                 <cursor>
+                                     <Cursor fx:constant="TEXT" />
+                                 </cursor>
+                           <font>
+                              <Font size="14.0" />
+                           </font></TextField>
+                        <Text fx:id="errorTxt" fill="RED" strokeType="INSIDE" strokeWidth="0.0" text="This nickname is not available!" underline="true" visible="false">
+                           <font>
+                              <Font name="Tahoma Bold" size="12.0" />
+                           </font>
+                        </Text>
+                             <VBox fx:id="playButton" alignment="CENTER" maxWidth="NaN" style="-fx-background-color: grey; -fx-background-radius: 15">
+                                 <children>
+                                     <Text fx:id="playTxt" fill="white" text="Play">
+                                         <font>
+                                             <Font name="Tahoma Bold" size="15.0" />
+                                         </font>
+                                     </Text>
+                                 </children>
+                                 <cursor>
+                                     <Cursor fx:constant="HAND" />
+                                 </cursor>
+                                 <padding>
+                                     <Insets bottom="10.0" left="40.0" right="40.0" top="10.0" />
+                                 </padding>
+                           <effect>
+                              <Lighting diffuseConstant="1.5" specularConstant="0.4">
+                                 <bumpInput>
+                                    <Shadow blurType="GAUSSIAN" />
+                                 </bumpInput>
+                                 <light>
+                                    <Light.Distant />
+                                 </light>
+                              </Lighting>
+                           </effect>
+                             </VBox>
+                         </children>
+                     </VBox>
+                 </children>
+             </VBox>
+         </children>
+        </VBox>
+        <HBox fx:id="networkModeContainer" alignment="CENTER_LEFT" spacing="20" AnchorPane.bottomAnchor="5" AnchorPane.leftAnchor="20">
+            <children>
+                <VBox alignment="CENTER_LEFT" spacing="5">
+                    <children>
+                        <Text mouseTransparent="true" text="Connection Mode:" textAlignment="LEFT">
+                            <font>
+                                <Font name="Tahoma Regular" size="12.0" />
+                            </font>
+                        </Text>
+                        <StackPane>
+                            <children>
+                                <VBox fx:id="netModeSelector" alignment="CENTER" maxWidth="55" minHeight="25" style="-fx-background-color: lightgreen; -fx-background-radius: 5" translateX="-28">
+                                    <effect>
+                                        <Lighting diffuseConstant="1.5" specularConstant="0.4">
+                                            <bumpInput>
+                                                <Shadow blurType="GAUSSIAN" />
+                                            </bumpInput>
+                                            <light>
+                                                <Light.Distant />
+                                            </light>
+                                        </Lighting>
+                                    </effect>
+                                </VBox>
+                                <HBox fx:id="netModeTextContainer" alignment="CENTER" maxWidth="-Infinity" prefWidth="20.0" spacing="15">
+                                    <children>
+                                        <HBox fx:id="rmiMode" alignment="CENTER" maxWidth="-Infinity" minWidth="-Infinity" prefWidth="40.0">
+                                            <children>
+                                                <Text fx:id="RMIModeTxt" mouseTransparent="true" text="RMI">
+                                                    <font>
+                                                        <Font name="Tahoma Bold" size="13.0" />
+                                                    </font>
+                                                </Text>
+                                            </children>
+                                            <cursor>
+                                                <Cursor fx:constant="HAND" />
+                                            </cursor>
+                                        </HBox>
+                                        <HBox fx:id="socketMode" alignment="CENTER" maxWidth="-Infinity" minWidth="-Infinity" prefWidth="40.0">
+                                            <children>
+                                                <Text fx:id="SocketModeTxt" mouseTransparent="true" text="Socket">
+                                                    <font>
+                                                        <Font name="Tahoma Bold" size="13.0" />
+                                                    </font>
+                                                </Text>
+                                            </children>
+                                            <cursor>
+                                                <Cursor fx:constant="HAND" />
+                                            </cursor>
+                                        </HBox>
+                                    </children>
+                                </HBox>
+                            </children>
+                        </StackPane>
+                    </children>
+                </VBox>
+                <VBox alignment="CENTER_LEFT" spacing="5">
+                    <children>
+                        <Text mouseTransparent="true" text="IP Address:" textAlignment="LEFT" translateX="5">
+                            <font>
+                                <Font name="Tahoma Regular" size="12.0" />
+                            </font>
+                        </Text>
+                        <HBox alignment="CENTER_LEFT" spacing="5">
+                            <children>
+                                <TextField fx:id="ipTextField" prefWidth="110" promptText="IP Address">
+                                    <cursor>
+                                        <Cursor fx:constant="TEXT" />
+                                    </cursor></TextField>
+                        <Button mnemonicParsing="false" onMouseClicked="#connect" style="-fx-background-color: lightgreen;" text="Connect">
+                            <effect>
+                                <Lighting diffuseConstant="1.5" specularConstant="0.4">
+                                    <bumpInput>
+                                        <Shadow blurType="GAUSSIAN" />
+                                    </bumpInput>
+                                    <light>
+                                        <Light.Distant />
+                                    </light>
+                                </Lighting>
+                            </effect>
+                           <font>
+                              <Font name="Tahoma Bold" size="12.0" />
+                           </font>
+                           <cursor>
+                              <Cursor fx:constant="HAND" />
+                           </cursor>
+                        </Button>
+                                <ImageView fx:id="connectionIcon" fitWidth="20" preserveRatio="true" smooth="true">
+                                    <image>
+                                        <Image url="@connectionErrorIcon.png" />
+                                    </image>
+                                </ImageView>
+                            </children>
+                        </HBox>
+                    </children>
+                </VBox>
+            </children>
+        </HBox>
+    </children>
+</AnchorPane>
