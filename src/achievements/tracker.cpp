@@ -39,6 +39,33 @@ std::vector<UnlockNotice> AchievementTracker::beginMatch(const Game& game)
     return observe(game);
 }
 
+void AchievementTracker::resync(const Game& game, std::size_t committedEvents, bool clearMatchUnlocks)
+{
+    cursor_ = 0;
+    match_.reset();
+    if (clearMatchUnlocks) matchUnlocks_.clear();
+    runningScore_.assign(game.scores().size(), 0);
+    humans_.assign(runningScore_.size() - (game.rival() ? 1U : 0U), Seat{});
+    scoreAtTrigger_.clear();
+    maxScoreAtTrigger_ = 0;
+    finished_ = false;
+    pending_.reset();
+
+    const auto& events = game.events();
+    const auto limit = std::min(committedEvents, events.size());
+    {
+        struct ScratchProfile {
+            AchievementProfile& live;
+            AchievementProfile scratch;
+            explicit ScratchProfile(AchievementProfile& profile) : live(profile) { std::swap(live, scratch); }
+            ~ScratchProfile() { std::swap(live, scratch); }
+        } guard(profile_);
+        while (cursor_ < limit) process(game, events[cursor_++]);
+        flushPending(game.catalog());
+    }
+    match_.reset();
+}
+
 std::vector<UnlockNotice> AchievementTracker::observe(const Game& game)
 {
     if (runningScore_.empty()) return beginMatch(game);

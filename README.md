@@ -1,4 +1,4 @@
-# Codex Naturalis v3.1
+# Codex Naturalis v3.2
 
 An LO02 console project for one player against Tybor or 2–4 players sharing a keyboard.
 The game uses C++17 and the standard library with no third-party dependencies.
@@ -16,16 +16,18 @@ cmake --build /tmp/codex-build
 ctest --test-dir /tmp/codex-build --output-on-failure
 ```
 
-With `BUILD_TESTING` enabled, CTest runs eight groups (`cards`, `board`, `objectives`, `market`,
-`game_flow`, `tybor_ai`, `console`, `achievements`). Run `codex_tests` with one group name or no arguments for all eight.
+With `BUILD_TESTING` enabled, CTest runs 11 groups (`cards`, `board`, `objectives`, `market`,
+`game_flow`, `tybor_ai`, `console`, `achievements`, `expansions`, `session`, `saves`). Run `codex_tests` with one group name or no arguments for all 11.
 
 - `--help` or `-h` prints usage. Options can appear in any order.
 - `--profile PATH` selects an achievement file. `--no-save` takes precedence and keeps
-  progress in memory for this session. All human seats share one profile.
+  achievements and match saves in memory for this session. All human seats share one profile.
   The default file is `achievements.txt` in the following directory.
   - Windows uses `%APPDATA%\CodexNaturalis`.
   - macOS uses `~/Library/Application Support/CodexNaturalis`.
   - Other systems use `$XDG_DATA_HOME/codex-naturalis` or `~/.local/share/codex-naturalis`.
+- `--saves-dir DIR` selects the match directory (default `saves` beside the profile).
+- `--target-score N`, `--no-final-draw` and `--expansion standard|chronicles` set initial rules.
 - `--seed` accepts 0 through 4294967295. Each new game increments the seed.
 - `--style color|unicode|ascii` overrides terminal detection. Otherwise `TERM=dumb` selects ASCII,
   a nonempty `NO_COLOR` selects plain Unicode, and supported interactive terminals use color.
@@ -37,6 +39,11 @@ or enter `2`–`4` for local multiplayer. Choose a name and a pawn color.
 During name entry, `q` is a valid name and `/cancel` or `/quit` returns to the menu.
 Press Enter at a handoff only when the next player is ready. Terminal scrollback can retain private information.
 
+At the menu, use `rules` to inspect defaults. Set them for subsequent games with
+`rules target N` (positive integer), `rules final-draw on|off` or `rules expansion standard|chronicles`.
+Solo undo automatically rolls back Tybor's response without a vote. Local multiplayer
+requires unanimous consent before setup. Saved matches retain that decision and their rules.
+
 Choose a Starter side before seeing your hand and choosing a secret objective.
 Following the reference `data.json`, the Starter Front has permanent center symbols
 and the Back has four kingdom corners. The compiled card table needs no external data file.
@@ -46,6 +53,9 @@ and the Back has four kingdom corners. The compiled card table needs no external
 | `l ID f` or `l ID b` | Preview a hand card by numeric ID and side. |
 | `p #1` or `p 1` | Use spot 1 from the latest preview this turn. |
 | `p ID f X Y` | Place directly. Use `b` for the back. Positive x goes right and positive y goes down. |
+| `undo` / `redo` | Step backward or forward through play. |
+| `save [name]` / `load [name]` / `saves` | Save, resume or list matches. The default slot is `quicksave`. |
+| `replay [name]` | Inspect a save or the current match. Use `n`, `p`, `g N`, `log` and `q` to return. |
 | `rest` | End the turn when no placement is legal. |
 | `1`–`6` at the draw prompt | Take a visible card or draw from a deck. |
 | `ach` or `achievements` | Show progress toward 37 achievements. Hidden entries appear after unlocking. |
@@ -56,6 +66,9 @@ and the Back has four kingdom corners. The compiled card table needs no external
 
 ## LO02 design and extensions
 
+- **Expansions** — `src/expansions/` decorates the standard factories for *Forest Chronicles*,
+  adding symbol-set bonuses and diamond objectives.
+- **Sessions** — `src/session/` records commands and a cursor for undo, redo, saves and read-only replay.
 - **Achievements** — `src/achievements/` observes `Game::events()` by polling. A Factory Method
   builds the iterable catalog. Each achievement uses a Template Method with Strategy and
   Composite rules. Profile snapshots (Memento) keep serialization independent of the
@@ -81,4 +94,4 @@ python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
 The Python helper validates the source tree and stages files in a new or empty directory
-(default `Projet/Codex-Naturalis-V3.1`). It does not create the ZIP archive.
+(default `Projet/Codex-Naturalis-V3.2`). It does not create the ZIP archive.

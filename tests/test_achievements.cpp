@@ -243,3 +243,35 @@ TEST(achievements, tybor_difficulties)
     checkUnlocked(tracker, {"monks_rival", "comeback"});
     CHECK(tracker.profile().stat(Key::GamesWon) == 3);
 }
+
+TEST(achievements, resync_prefix)
+{
+    Game g(players(1), 7, {20, true, RivalDifficulty::Hard});
+    auto events = g.events();
+    events.emplace_back(StarterPlaced{0, 81, back});
+    events.emplace_back(CardPlaced{0, 1, front, {1, 1}});
+    for (std::size_t i = 0; i < 3; ++i) events.emplace_back(CornerCovered{0, {}, i});
+    events.emplace_back(PlayerRested{0});
+    auto prefix = events.size();
+    events.emplace_back(CornerCovered{0, {}, 3});
+    events.emplace_back(EndTriggered{EndReason::ScoreTarget});
+    auto result = scores(6, 4);
+    result.rows[1].isRival = true;
+    replay(g, events, result);
+    AchievementTracker tracker;
+    tracker.resync(g, prefix);
+    CHECK(!tracker.isDirty() && tracker.profile().unlocked().empty());
+    tracker.observe(g);
+    checkUnlocked(tracker, {"comeback", "crowned_starter"});
+    CHECK(!tracker.profile().isUnlocked("blank_codex"));
+    CHECK(!tracker.profile().isUnlocked("no_way_out"));
+    CHECK(tracker.profile().stat(Key::CardsPlayed) == 0);
+    auto snapshot = serializeSnapshot(tracker.profile().save());
+    auto count = tracker.matchUnlocks().size();
+    tracker.resync(g, prefix);
+    CHECK(tracker.isDirty() && tracker.matchUnlocks().size() == count);
+    tracker.consumeDirty();
+    tracker.resync(g, g.events().size() + 1, true);
+    CHECK(!tracker.isDirty() && tracker.matchUnlocks().empty());
+    CHECK(serializeSnapshot(tracker.profile().save()) == snapshot);
+}

@@ -1,0 +1,156 @@
+#include "fixtures.hpp"
+#include "session/session.hpp"
+#include "achievements/tracker.hpp"
+
+using namespace test;
+using namespace codex::session;
+using namespace codex::achievements;
+
+namespace {
+void start(MatchSession& s)
+{
+    while (s.game().phase() == Phase::SetupStarter) CHECK(s.chooseStarterSide(s.game().actor(), back));
+    while (s.game().phase() == Phase::SetupObjective) CHECK(s.chooseSecretObjective(s.game().actor(), 0));
+}
+
+void placeBack(MatchSession& s, std::size_t index = 0)
+{
+    const auto& g = s.game();
+    auto id = g.activePlayer().hand().at(index);
+    auto spots = g.activePlayer().board().legalPositions(g.catalog(), id, back);
+    CHECK(s.place(g.actor(), id, back, spots.at(0)));
+}
+
+MatchSession load(const MatchSession& s)
+{
+    auto parsed = deserializeRecord(serializeRecord(s.toRecord()));
+    CHECK(parsed.record);
+    auto loaded = MatchSession::fromRecord(std::move(*parsed.record));
+    CHECK(loaded.session);
+    return std::move(*loaded.session);
+}
+}  // namespace
+
+TEST(session, history)
+{
+    MatchSession s(players(1), 7);
+    CHECK(s.chooseStarterSide(0, front));
+    CHECK(s.undo() && s.cursor() == 0);
+    auto revision = s.revision();
+    CHECK(!s.execute(nullptr) && !s.rest(0));
+    CHECK(s.cursor() == 0 && s.actionCount() == 1 && s.revision() == revision);
+    CHECK(s.redo());
+    start(s);
+    CHECK(s.actionAt(1).describe(s.players()) == "P0 chose secret objective");
+    placeBack(s);
+    CHECK(s.draw(0, available(s.game())) && s.playRival());
+    auto end = s.cursor();
+    CHECK(s.undo() && s.cursor() == end - 2 && s.game().phase() == Phase::Draw);
+    CHECK(s.redo() && s.cursor() == end && s.game().phase() == Phase::Place);
+    auto copy = s.clone();
+    CHECK(copy.undo() && copy.draw(0, available(copy.game())));
+    CHECK(!copy.canRedo() && copy.actionCount() == end - 1 && s.cursor() == end);
+    while (s.game().phase() != Phase::Finished) {
+        CHECK(s.game().round() < 100);
+        if (s.game().phase() == Phase::Draw) CHECK(s.draw(0, available(s.game())));
+        else if (s.game().phase() == Phase::Rival) CHECK(s.playRival());
+        else placeBack(s);
+    }
+    CHECK(!s.undo() && !s.redo() && !s.seek(s.cursor() + 1));
+    auto replay = load(s);
+    CHECK(replay.seek(0) && replay.seek(s.actionCount()));
+    CHECK(replay.game().phase() == Phase::Finished);
+}
+
+TEST(session, consent)
+{
+    MatchConfig config;
+    config.undoAllowed = false;
+    THROWS(std::invalid_argument, MatchSession(players(1), 7, config));
+    MatchSession s(players(2), 7, config);
+    start(s);
+    CHECK(!s.canUndo() && !s.undo() && s.seek(1));
+    CHECK(!s.canRedo() && !s.redo());
+    auto r = s.toRecord();
+    r.players.resize(1);
+    CHECK(!deserializeRecord(serializeRecord(r)).record);
+    CHECK(!MatchSession::fromRecord(std::move(r)).session);
+}
+
+TEST(session, committed_branch)
+{
+    MatchSession s(players(2), 7);
+    AchievementTracker tracker;
+    start(s);
+    s.markCommitted();
+    placeBack(s);
+    auto pending = load(s);
+    CHECK(pending.hasUncommittedActions());
+    tracker.resync(pending.game(), pending.committedEventCount());
+    tracker.observe(pending.game());
+    auto count = [&] { return tracker.profile().stat(StatKey::CardsPlayed); };
+    CHECK(count() == 1);
+    s.markCommitted();
+    CHECK(load(s).committedEventCount() == s.game().events().size());
+    auto sync = [&] {
+        tracker.resync(s.game(), s.committedEventCount());
+        CHECK(tracker.observe(s.game()).empty() && count() == 1);
+    };
+    CHECK(s.undo());
+    sync();
+    CHECK(s.redo());
+    sync();
+    CHECK(s.draw(s.game().actor(), available(s.game())));
+    s.markCommitted();
+    auto committed = s.cursor();
+    CHECK(s.undo() && s.undo());
+    auto rev = s.revision();
+    placeBack(s, 1);
+    CHECK(s.revision() == rev + 1 && !s.canRedo());
+    s.markCommitted();
+    s = load(s);
+    CHECK(s.committedCursor() == committed && committed > s.actionCount());
+    sync();
+    CHECK(s.draw(s.game().actor(), available(s.game())));
+    sync();
+    placeBack(s);
+    tracker.observe(s.game());
+    tracker.observe(s.game());
+    CHECK(count() == 2);
+}
+
+TEST(session, records)
+{
+    MatchConfig config;
+    config.expansion = expansions::ExpansionId::Chronicles;
+    MatchSession s({{"  林 A=|%  ", PawnColor::Red}}, 7, config);
+    CHECK(s.players()[0].name == "林 A=|%");
+    start(s);
+    auto r = s.toRecord();
+    r.players[0].name += "\r\n";
+    auto text = serializeRecord(r);
+    CHECK(text.find("player=Red|林 A=|%25%0D%0A\n") != text.npos);
+    auto parsed = deserializeRecord("\r\n" + text);
+    CHECK(parsed.record && serializeRecord(*parsed.record) == text);
+    auto bad = [&](std::string key, std::string value) {
+        auto input = text;
+        input.replace(input.find(key), key.size(), value);
+        CHECK(!deserializeRecord(input).record);
+    };
+    bad("version=1", "version=2");
+    bad("seed=7\n", "");
+    bad("seed=7", "seed=4294967296");
+    bad("chronicles", "other");
+    bad("%25", "%ZZ");
+    bad("cursor=2", "cursor=3");
+    bad("starter 0 b", "starter 0 B");
+    for (auto line : {"version=1", "unknown=x", "oops", "action=rival x", "action=draw 0 gold",
+                      "action=rest -1", "action=objective 0 2", "action=place 0 1 f 0 1x"})
+        CHECK(!deserializeRecord(text + line).record);
+    r = s.toRecord();
+    r.actions.push_back(std::make_unique<RivalTurnCommand>());
+    CHECK(!MatchSession::fromRecord(std::move(r)).session);
+    r = s.toRecord();
+    r.actions.push_back(nullptr);
+    CHECK(!MatchSession::fromRecord(std::move(r)).session);
+}

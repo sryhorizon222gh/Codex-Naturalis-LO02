@@ -58,7 +58,7 @@ TEST(console, names_and_colors)
     EXPECT_TEXT(run("easy\n\n   \n" + std::string(61, 'a') + "\na\tb\nTybor\nq\nblue\n"),
                 "Enter a name", "Enter a name", "Enter a name", "Enter a name",
                 "Tybor is reserved", "First player: q (Blue)");
-    const auto text = run("3\nAda\n3\naDA\nBob\ngreen\nblue\nCam\n\nb\nb\nb\n\n");
+    const auto text = run("3\nAda\n3\naDA\nBob\ngreen\nblue\nCam\n\nn\nb\nb\nb\n\n");
     EXPECT_TEXT(text, "Duplicate name", "Invalid or already taken color", "Ada (Green) - choose starter",
                 "Bob (Blue) - choose starter", "Cam (Red) - choose starter", "Public Objectives",
                 "Opening Hand", "Secret Objectives");
@@ -125,6 +125,7 @@ TEST(console, complete_transcripts)
         script << "style ascii\n" << n << '\n';
         if (n == 1) script << "easy\n";
         for (auto p : players(n)) script << p.name << "\n\n";
+        if (n > 1) script << "n\n";
         for (int i = 0; i < n; ++i) script << "b\n";
         for (int i = 0; i < n; ++i) script << (n > 1 ? "\n1\n" : "1\n");
         setup(g);
@@ -195,4 +196,33 @@ TEST(console, achievement_store_warnings)
     EXPECT_TEXT(text, "Warning: could not load achievements (read failed). Starting with an empty profile.",
                 "Warning: could not save achievements (write failed).");
     CHECK(text.find("Warning: could not save") == text.rfind("Warning: could not save"));
+}
+
+TEST(console, rules_and_solo_history)
+{
+    auto text = run("rules target 8\nrules final-draw off\nrules expansion chronicles\n"
+                    "target 0\ntarget 1 extra\nfinal-draw nope\nexpansion bogus\n" +
+                    opening + "undo\nredo\n");
+    CHECK(text.find("Allow undo/redo?") == std::string::npos);
+    EXPECT_TEXT(text, "Target score: 8", "Final round draw: off", "Expansion: Forest Chronicles",
+                "Use: rules", "Use: rules", "Use: rules", "Use: rules", "First player:",
+                "Rules: target 8 | final draw off | expansion Forest Chronicles",
+                "Undid last action", "Choose secret objective", "Redid action", "Place (");
+}
+
+TEST(console, undo_consent_and_handoff)
+{
+    const std::string two = "2\nP0\n\nP1\n\n";
+    EXPECT_TEXT(run(two + "y\n/cancel\n"), "Allow undo/redo? P0", "Allow undo/redo? P1", "Players [1-4]");
+    const std::string three = "3\nA\n\nB\n\nC\n\n";
+    const auto declined = run(three + "y\nn\nundo\nredo\n");
+    CHECK(declined.find("Allow undo/redo? C") == std::string::npos);
+    EXPECT_TEXT(declined, "Allow undo/redo? A", "Allow undo/redo? B", "Undo/redo disabled",
+                "Undo/redo is disabled", "Undo/redo is disabled");
+    EXPECT_TEXT(run(three + "yes\ny\ny\nb\nundo\n"), "Allow undo/redo? C", "Undo/redo enabled", "Undid");
+    Game g(players(2), 7);
+    setup(g);
+    EXPECT_TEXT(run(two + "y\ny\nb\nb\n\n1\n\n1\n\n" + direct(g) + "1\n\n\nundo\n\n"),
+                "Undo/redo enabled", "You drew", "Undid last action", std::string(60, '\n') +
+                "Press Enter when " + g.activePlayer().name(), "Draw [1-6]");
 }

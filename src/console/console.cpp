@@ -1,3 +1,5 @@
+#include "console/match_store.hpp"
+#include "session/session.hpp"
 #include "achievements/tracker.hpp"
 #include "console/profile_store.hpp"
 #include "console/console.hpp"
@@ -192,10 +194,11 @@ void showResult(std::ostream& out, const Game& game)
         out << (game.rival() ? "Tie-breaker: Tybor wins ties.\n" : "Tie-breaker: higher objective points.\n");
 }
 
-void rivalTurn(std::ostream& out, Game& game)
+void rivalTurn(std::ostream& out, session::MatchSession& match)
 {
-    auto i = game.events().size();
-    game.playRival();
+    auto i = match.game().events().size();
+    match.playRival();
+    const auto& game = match.game();
     bool moved = false;
     for (; i < game.events().size(); ++i) {
         if (auto event = std::get_if<RivalMoved>(&game.events()[i])) {
@@ -249,32 +252,49 @@ using namespace achievements;
 
 enum class Navigation { Menu, Quit };
 
+using session::MatchSession;
+enum class CommandResult { Unknown, Stay, Changed };
+
 class Console {
 public:
-    Console(std::istream& input, std::ostream& output, ProfileStore& store, AchievementProfile profile)
+    Console(std::istream& input, std::ostream& output, ProfileStore& store, AchievementProfile profile,
+            session::MatchStore& matches, ConsoleConfig config)
         : in(input), out(output), store_(store),
-          tracker_(StandardAchievementFactory{}.createCatalog(), std::move(profile)) {}
+          tracker_(StandardAchievementFactory{}.createCatalog(), std::move(profile)),
+          defaults_(config), matchStore_(matches) {}
     void flush();
-    void menu(std::uint32_t& seed, RuleConfig rules);
+    void menu(std::uint32_t& seed);
 
 private:
     std::string read(const std::string& prompt);
     bool common(const std::string& line);
     std::vector<PlayerConfig> players(int count);
-    void play(Game& game);
-    void place(Game& game);
-    void draw(Game& game);
-    void setup(Game& game);
+    void play(MatchSession match, bool loaded);
+    void place(MatchSession& match);
+    bool draw(MatchSession& match);
+    void setup(MatchSession& match);
     void wait(const std::string& prompt);
 
     void showAchievements();
     void announce(const std::vector<UnlockNotice>& notices);
-    void sync(const Game& game) { announce(tracker_.observe(game)); }
+    void sync(MatchSession& match, bool fresh = false, bool loaded = false);
+    void showRules(const RuleConfig& rules, const char* expansion);
+    void rulesCommand(const std::string& line);
+    bool askUndoConsent(const std::vector<PlayerConfig>& configs);
+    void showSaves();
+    void save(const MatchSession& match, const std::string& name);
+    std::optional<MatchSession> loadSession(std::string_view name);
+    void replaySession(std::string_view title, MatchSession viewer);
+    CommandResult sessionCommand(const std::string& line, MatchSession* match);
 
     std::istream& in;
     std::ostream& out;
     ProfileStore& store_;
     AchievementTracker tracker_;
+    ConsoleConfig defaults_;
+    session::MatchStore& matchStore_;
+    std::size_t lastRevision_ = 0;
+    std::optional<MatchSession> pendingLoad;
     bool saveWarned_ = false;
 };
 
@@ -365,6 +385,8 @@ bool Console::common(const std::string& line)
                "rest           End turn if no placement is legal\n"
                "Draw 1-6       Select a market source when prompted\n"
                "boards | show or redraw | style color|unicode|ascii | help or ? | menu | q or quit\n"
+               "undo | redo    Always enabled vs Tybor. All 2-4 local players must agree before play.\n"
+               "save [name] | load [name] | saves | replay [name] | rules (main menu)\n"
                "ach or achievements - Show achievements\n";
     } else if (line == "menu" || line == "q" || line == "quit") {
         const bool menuRequested = line == "menu";
@@ -433,8 +455,256 @@ void Console::wait(const std::string& prompt)
     }
 }
 
-void Console::setup(Game& game)
+const char* phaseName(Phase phase)
 {
+    switch (phase) {
+    case Phase::SetupStarter: return "SetupStarter";
+    case Phase::SetupObjective: return "SetupObjective";
+    case Phase::Place: return "Place";
+    case Phase::Draw: return "Draw";
+    case Phase::Rival: return "Rival";
+    case Phase::Finished: return "Finished";
+    }
+    return "Unknown";
+}
+
+void Console::sync(MatchSession& match, bool fresh, bool loaded)
+{
+    if (fresh) {
+        announce(tracker_.beginMatch(match.game()));
+        lastRevision_ = match.revision();
+        return;
+    }
+    if (loaded || lastRevision_ != match.revision()) {
+        tracker_.resync(match.game(), match.committedEventCount(), loaded);
+        lastRevision_ = match.revision();
+    }
+    if (match.hasUncommittedActions()) {
+        announce(tracker_.observe(match.game()));
+        match.markCommitted();
+    }
+}
+
+bool Console::askUndoConsent(const std::vector<PlayerConfig>& configs)
+{
+    for (const auto& p : configs) {
+        for (;;) {
+            const auto answer = lower(read("Allow undo/redo? " + p.name + " (" + toString(p.color) +
+                                           ") agrees [y/N] (/cancel) > "));
+            if (answer == "/cancel" || answer == "/quit" || answer == "menu") throw Navigation::Menu;
+            if (answer == "q" || answer == "quit") throw Navigation::Quit;
+            if (answer == "yes" || answer == "y") break;
+            if (answer.empty() || answer == "n" || answer == "no") {
+                out << "Undo/redo disabled (declined by " << p.name << ").\n";
+                return false;
+            }
+            out << "Enter y or n, or /cancel.\n";
+        }
+    }
+    out << "Undo/redo enabled (all players agreed).\n";
+    return true;
+}
+
+void Console::showSaves()
+{
+    const auto list = matchStore_.list();
+    if (!list.error.empty()) out << "Could not list saves (" << list.error << ").\n";
+    else if (list.names.empty()) out << "No saved matches.\n";
+    else out << "Saved matches\n";
+    for (const auto& name : list.names) {
+        const auto data = matchStore_.load(name);
+        const auto parsed = session::deserializeRecord(data.data);
+        out << "  " << name << " | ";
+        if (!data.found || !data.error.empty() || !parsed.record) out << "invalid save\n";
+        else {
+            const auto& rec = *parsed.record;
+            out << toString(rec.config.expansion) << " | " << rec.players.size() << "p | step "
+                << rec.cursor << "/" << rec.actions.size() << '\n';
+        }
+    }
+}
+
+std::optional<MatchSession> Console::loadSession(std::string_view name)
+{
+    if (!session::isValidSaveName(name)) {
+        out << "Invalid save name. Use 1-40 letters, digits, '-' or '_'.\n";
+        return {};
+    }
+    const auto data = matchStore_.load(name);
+    std::string error = data.error;
+    if (error.empty()) {
+        if (!data.found) {
+            out << "Save '" << name << "' not found.\n";
+            return {};
+        }
+        auto parsed = session::deserializeRecord(data.data);
+        if (parsed.record) {
+            auto loaded = MatchSession::fromRecord(std::move(*parsed.record));
+            if (loaded.session) return std::move(loaded.session);
+            error = loaded.error;
+        } else error = parsed.error;
+    }
+    out << "Could not load match '" << name << "' (" << error << ").\n";
+    return {};
+}
+
+void Console::save(const MatchSession& match, const std::string& name)
+{
+    flush();
+    const auto error = matchStore_.save(name, session::serializeRecord(match.toRecord()));
+    if (error.empty()) out << "Saved match '" << name << "'.\n";
+    else out << "Could not save match '" << name << "' (" << error << ").\n";
+}
+
+CommandResult Console::sessionCommand(const std::string& line, MatchSession* match)
+{
+    std::istringstream input(line);
+    std::string verb, name, extra;
+    input >> verb >> name;
+    const bool history = verb == "undo" || verb == "redo";
+    const bool named = verb == "load" || verb == "replay" || (match && verb == "save");
+    if (!named && verb != "saves" && !(match && history)) return CommandResult::Unknown;
+    if ((!named && !name.empty()) || input >> extra) {
+        out << "Use: " << verb << (named ? " [name]" : "") << '\n';
+    } else if (history) {
+        if (!match->undoAllowed())
+            out << "Undo/redo is disabled for this match (not agreed before start).\n";
+        else if (verb == "undo" ? match->undo() : match->redo()) {
+            const auto& g = match->game();
+            out << (verb == "undo" ? "Undid last action" : "Redid action")
+                << " (Round " << g.round() << ", " << phaseName(g.phase()) << ").\n";
+            return CommandResult::Changed;
+        } else out << "Nothing to " << verb << ".\n";
+    } else if (verb == "saves") showSaves();
+    else if (verb == "replay" && match && name.empty()) replaySession("current match", match->clone());
+    else {
+        if (name.empty()) name = "quicksave";
+        if (verb == "save") save(*match, name);
+        else if (auto loaded = loadSession(name)) {
+            if (verb == "replay") replaySession(name, std::move(*loaded));
+            else if (loaded->game().phase() == Phase::Finished) {
+                if (!match) showResult(out, loaded->game());
+                out << "Match '" << name << "' is already finished. Use replay " << name << " to inspect it.\n";
+            } else if (!match) play(std::move(*loaded), true);
+            else {
+                const auto answer = lower(read("Discard current match and load '" + name + "'? [y/N] > "));
+                if (answer == "y" || answer == "yes") {
+                    flush();
+                    pendingLoad = std::move(loaded);
+                    return CommandResult::Changed;
+                }
+            }
+        }
+    }
+    return CommandResult::Stay;
+}
+
+void Console::replaySession(std::string_view title, MatchSession viewer)
+{
+    auto renderFrame = [&] {
+        const auto& g = viewer.game();
+        out << "\nReplay: " << title << " | Step " << viewer.cursor() << "/" << viewer.actionCount()
+            << " | " << displayName(viewer.config().expansion) << " | Round " << g.round()
+            << " | " << phaseName(g.phase()) << '\n';
+        if (viewer.cursor()) out << "Action #" << viewer.cursor() << ": "
+            << viewer.actionAt(viewer.cursor() - 1).describe(viewer.players()) << '\n';
+        showScores(out, g, false);
+        showBoard(out, g, g.phase() == Phase::Finished || g.phase() == Phase::Rival ? 0 : g.actor());
+        if (g.phase() == Phase::Finished) showResult(out, g);
+    };
+    viewer.seek(0);
+    renderFrame();
+    for (;;) {
+        const auto line = lower(read("Replay [n/p/g N/start/end/boards/log/help/q] > "));
+        std::istringstream input(line);
+        std::string verb, arg, extra;
+        input >> verb >> arg;
+        auto step = viewer.cursor();
+        if (line == "q" || line == "quit" || line == "exit") return;
+        if (line.empty() || line == "n" || line == "next") {
+            if (step == viewer.actionCount()) {
+                out << "Already at the last step.\n";
+                continue;
+            }
+            ++step;
+        } else if (line == "p" || line == "prev" || line == "b") {
+            if (!step) {
+                out << "Already at step 0.\n";
+                continue;
+            }
+            --step;
+        } else if (line == "start") step = 0;
+        else if (line == "end") step = viewer.actionCount();
+        else if (verb == "g" || verb == "goto") {
+            const auto end = arg.data() + arg.size();
+            const auto [tail, ec] = std::from_chars(arg.data(), end, step);
+            if (ec != std::errc{} || tail != end || step > viewer.actionCount() || input >> extra) {
+                out << "Enter a step from 0 to " << viewer.actionCount() << ".\n";
+                continue;
+            }
+        } else if (verb == "style") {
+            if (input >> extra || !display::setStyleByName(arg)) {
+                out << "Use style color, style unicode or style ascii.\n";
+                continue;
+            }
+            out << "Style: " << display::styleName(display::currentStyle()) << '\n';
+            renderFrame();
+            continue;
+        } else {
+            if (line == "boards") showScores(out, viewer.game(), true);
+            else if (line == "log") {
+                if (!viewer.actionCount()) out << "No actions recorded.\n";
+                for (std::size_t i = 1; i <= viewer.actionCount(); ++i)
+                    out << (i == step ? "> " : "  ") << i << ". "
+                        << viewer.actionAt(i - 1).describe(viewer.players()) << '\n';
+            } else if (line == "help" || line == "?")
+                out << "Enter/n next | p previous | g N | start | end | boards | log | style color|unicode|ascii | q exit replay\n";
+            else out << "Unknown replay command. Type help for commands.\n";
+            continue;
+        }
+        viewer.seek(step);
+        renderFrame();
+    }
+}
+
+void Console::rulesCommand(const std::string& line)
+{
+    std::istringstream input(line);
+    std::string key, arg, extra;
+    input >> key;
+    if (key == "rules") input >> key;
+    if (input >> arg && !(input >> extra)) {
+        if (key == "target") {
+            if (auto score = numberFrom(arg, 1, std::numeric_limits<int>::max())) {
+                defaults_.rules.triggerScore = *score;
+                out << "Target score: " << *score << '\n';
+                return;
+            }
+        } else if (key == "final-draw" && (arg == "on" || arg == "off")) {
+            defaults_.rules.drawOnFinalRound = arg == "on";
+            out << "Final round draw: " << arg << '\n';
+            return;
+        } else if (key == "expansion") {
+            if (auto id = expansions::expansionFrom(arg)) {
+                defaults_.expansion = *id;
+                out << "Expansion: " << displayName(*id) << " (" << toString(*id) << ")\n";
+                return;
+            }
+        }
+    }
+    showRules(defaults_.rules, toString(defaults_.expansion));
+    out << "Use: rules target <N> | rules final-draw on|off | rules expansion standard|chronicles\n";
+}
+
+void Console::showRules(const RuleConfig& rules, const char* expansion)
+{
+    out << "Rules: target " << rules.triggerScore << " | final draw "
+        << (rules.drawOnFinalRound ? "on" : "off") << " | expansion " << expansion << '\n';
+}
+
+void Console::setup(MatchSession& match)
+{
+    const auto& game = match.game();
     const auto& player = game.activePlayer();
     const bool starter = game.phase() == Phase::SetupStarter;
     if (starter) {
@@ -454,6 +724,9 @@ void Console::setup(Game& game)
         const auto line = lower(read(starter ? label(player) + " - choose starter side [f/b] (help/menu/q) > "
                                              : "Choose secret objective [1/2] (help/menu/q) > "));
         if (common(line)) continue;
+        const auto result = sessionCommand(line, &match);
+        if (result == CommandResult::Stay) continue;
+        if (result == CommandResult::Changed) return;
         ActionResult action;
         if (starter) {
             const auto side = sideFrom(line);
@@ -461,28 +734,32 @@ void Console::setup(Game& game)
                 out << "Choose f for front or b for back.\n";
                 continue;
             }
-            action = game.chooseStarterSide(game.actor(), *side);
+            action = match.chooseStarterSide(game.actor(), *side);
         } else {
             const auto choice = numberFrom(line, 1, 2);
             if (!choice) {
                 out << "Choose secret objective 1 or 2.\n";
                 continue;
             }
-            action = game.chooseSecretObjective(game.actor(), *choice - 1);
+            action = match.chooseSecretObjective(game.actor(), *choice - 1);
         }
         if (action) return;
         out << action.error << '\n';
     }
 }
 
-void Console::place(Game& game)
+void Console::place(MatchSession& match)
 {
+    const auto& game = match.game();
     showTurn(out, game);
     Preview cache;
     const int limit = Board::kBoardLimit;
     for (;;) {
         const auto line = lower(read("Place (l/p/rest/boards/show/help/menu/q) > "));
         if (common(line)) continue;
+        const auto result = sessionCommand(line, &match);
+        if (result == CommandResult::Stay) continue;
+        if (result == CommandResult::Changed) return;
         if (line == "boards") {
             showScores(out, game, true);
             continue;
@@ -492,7 +769,7 @@ void Console::place(Game& game)
             continue;
         }
         if (line == "rest") {
-            const auto action = game.rest(game.actor());
+            const auto action = match.rest(game.actor());
             if (action) return;
             out << action.error << '\n';
             continue;
@@ -544,7 +821,7 @@ void Console::place(Game& game)
             out << "Use l ID f|b, p ID f|b X Y or p #N. Type help for commands.\n";
             continue;
         }
-        const auto action = game.place(game.actor(), id, side, where);
+        const auto action = match.place(game.actor(), id, side, where);
         if (action) {
             out << "Placed " << game.catalog().at(id).name() << " | +" << action.points << " pts\n";
             return;
@@ -556,18 +833,22 @@ void Console::place(Game& game)
     }
 }
 
-void Console::draw(Game& game)
+bool Console::draw(MatchSession& match)
 {
+    const auto& game = match.game();
     for (;;) {
         showMarket(out, game);
         const auto line = lower(read("Draw [1-6] (help/menu/q) > "));
         if (common(line)) continue;
+        const auto result = sessionCommand(line, &match);
+        if (result == CommandResult::Stay) continue;
+        if (result == CommandResult::Changed) return false;
         const auto source = numberFrom(line, 1, 6);
         if (!source) {
             out << "Choose a market source from 1 to 6.\n";
             continue;
         }
-        const auto action = game.draw(game.actor(), kAllDrawSources[*source - 1]);
+        const auto action = match.draw(game.actor(), kAllDrawSources[*source - 1]);
         if (!action) {
             out << action.error << '\n';
             continue;
@@ -575,53 +856,83 @@ void Console::draw(Game& game)
         out << "You drew ";
         display::showCard(out, game.catalog().at(*action.card));
         out << '\n';
-        if (game.phase() != Phase::Finished) sync(game);
+        if (game.phase() != Phase::Finished) sync(match);
         if (!game.rival()) wait("Press Enter to end turn > ");
-        return;
+        return true;
     }
 }
 
-void Console::play(Game& game)
+void Console::play(MatchSession match, bool loaded)
 {
-    announce(tracker_.beginMatch(game));
-    out << "First player: " << label(game.playerAt(game.firstPlayer())) << '\n';
-    if (const auto* rival = game.rival()) {
-        out << "Tybor difficulty: " << rival->difficultyLabel()
-            << " | starting resources: " << rival->draftedCards().size()
-            << " | starting score: +" << rival->startingScore() << '\n';
-    }
+    std::optional<std::size_t> lastHumanActor;
+    bool starting = true;
     for (;;) {
-        if (!game.rival() && (game.phase() == Phase::SetupObjective || game.phase() == Phase::Place)) {
+        if (pendingLoad) {
+            match = std::move(*pendingLoad);
+            pendingLoad.reset();
+            loaded = starting = true;
+        }
+        const auto& game = match.game();
+        if (starting) {
+            sync(match, !loaded, loaded);
+            out << "First player: " << label(game.playerAt(game.firstPlayer())) << '\n';
+            showRules(match.config().rules, displayName(match.config().expansion));
+            if (const auto* rival = game.rival()) {
+                out << "Tybor difficulty: " << rival->difficultyLabel()
+                    << " | starting resources: " << rival->draftedCards().size()
+                    << " | starting score: +" << rival->startingScore() << '\n';
+            } else out << "Undo/redo: " << (match.undoAllowed() ? "enabled" : "disabled") << '\n';
+            starting = false;
+            lastHumanActor.reset();
+        }
+        if (!game.rival() && (game.phase() == Phase::SetupObjective || game.phase() == Phase::Place ||
+            (game.phase() == Phase::Draw && lastHumanActor && *lastHumanActor != game.actor()))) {
             out << std::string(60, '\n');
             wait("Press Enter when " + game.activePlayer().name() + " is ready (or q to quit) > ");
         }
+        if (game.phase() != Phase::Rival && game.phase() != Phase::Finished)
+            lastHumanActor = game.actor();
         switch (game.phase()) {
         case Phase::SetupStarter:
-        case Phase::SetupObjective: setup(game); break;
-        case Phase::Place: place(game); break;
-        case Phase::Draw: draw(game); continue;
-        case Phase::Rival: rivalTurn(out, game); break;
+        case Phase::SetupObjective: setup(match); break;
+        case Phase::Place: place(match); break;
+        case Phase::Draw: if (draw(match)) continue; break;
+        case Phase::Rival: rivalTurn(out, match); break;
         case Phase::Finished:
             showResult(out, game);
-            sync(game);
+            sync(match);
             if (!tracker_.matchUnlocks().empty()) {
                 out << "New achievements this game: " << tracker_.matchUnlocks().size() << '\n';
                 for (const auto& item : tracker_.matchUnlocks()) out << "- " << item.name << '\n';
             }
             flush();
-            wait("Press Enter for main menu or q to quit > ");
-            return;
+            for (;;) {
+                const auto line = lower(read("Press Enter for main menu, save [name], or q to quit > "));
+                if (line.empty()) return;
+                if (line == "q" || line == "quit") throw Navigation::Quit;
+                std::istringstream input(line);
+                std::string verb, name, extra;
+                input >> verb >> name;
+                if (verb == "save" && !(input >> extra)) save(match, name.empty() ? "quicksave" : name);
+                else out << "Press Enter, enter save [name], or type q to quit.\n";
+            }
         }
-        if (game.phase() != Phase::Finished) sync(game);
+        if (!pendingLoad && match.game().phase() != Phase::Finished) sync(match);
     }
 }
 
-void Console::menu(std::uint32_t& seed, RuleConfig rules)
+void Console::menu(std::uint32_t& seed)
 {
-    out << "\nCodex Naturalis v3.1\n1 vs Tybor (easy/standard/hard) | 2-4 local players | style color|unicode|ascii | ach\n";
+    out << "\nCodex Naturalis v3.2\n1 vs Tybor (easy/standard/hard) | 2-4 local players | rules | load | saves | replay | style | ach\n";
+    showRules(defaults_.rules, toString(defaults_.expansion));
     const auto line = lower(read("Players [1-4] (help/q) > "));
     if (line == "q" || line == "quit") throw Navigation::Quit;
     if (line == "menu" || common(line)) return;
+    if (sessionCommand(line, nullptr) != CommandResult::Unknown) return;
+    const auto verb = line.substr(0, line.find_first_of(" \t"));
+    if (verb == "rules" || verb == "target" || verb == "final-draw" || verb == "expansion")
+        return rulesCommand(line);
+    auto rules = defaults_.rules;
     auto count = numberFrom(line, 1, 4);
     auto level = difficulty(line);
     if (level || line == "tybor") count = 1;
@@ -640,8 +951,9 @@ void Console::menu(std::uint32_t& seed, RuleConfig rules)
         rules.rivalDifficulty = *level;
     }
     auto configs = players(*count);
-    Game game(std::move(configs), seed++, rules);
-    play(game);
+    session::MatchConfig config{rules, defaults_.expansion, true};
+    if (configs.size() > 1) config.undoAllowed = askUndoConsent(configs);
+    play(MatchSession(std::move(configs), seed++, config), false);
 }
 
 }  // namespace
@@ -655,15 +967,22 @@ int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, Ru
 int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed,
                achievements::ProfileStore& store, RuleConfig rules)
 {
+    session::MemoryMatchStore matches;
+    return runConsole(input, output, seed, store, matches, {rules, expansions::ExpansionId::Standard});
+}
+
+int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed,
+               achievements::ProfileStore& store, session::MatchStore& matches, ConsoleConfig config)
+{
     const auto load = store.load();
     achievements::AchievementProfile profile;
     if (!load.error.empty())
         output << "Warning: could not load achievements (" << load.error << "). Starting with an empty profile.\n";
     else if (load.found) profile.restore(achievements::deserializeSnapshot(load.data));
-    Console console(input, output, store, std::move(profile));
+    Console console(input, output, store, std::move(profile), matches, config);
     for (;;) {
         try {
-            console.menu(seed, rules);
+            console.menu(seed);
         } catch (Navigation destination) {
             console.flush();
             if (destination == Navigation::Quit) return 0;

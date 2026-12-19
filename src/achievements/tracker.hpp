@@ -17,6 +17,7 @@ public:
                                 AchievementProfile profile = {});
     std::vector<UnlockNotice> beginMatch(const Game&);
     std::vector<UnlockNotice> observe(const Game&);
+    void resync(const Game& game, std::size_t committedEvents, bool clearMatchUnlocks = false);
     bool isDirty() const;
     bool consumeDirty();
     const AchievementProfile& profile() const { return profile_; }
