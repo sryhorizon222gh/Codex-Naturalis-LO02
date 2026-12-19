@@ -1,9 +1,29 @@
-# Codex Naturalis v3.3
+# Codex Naturalis v3.3.1
 
 An LO02 console project for one player against Tybor or 2–4 local/AI players sharing a keyboard.
 The game uses C++17 and the standard library with no third-party dependencies.
 Only the executable probes the terminal for optional UTF-8 and color support.
 The Qt GUI, LAN implementation and assets are archived under Git tag `v2.0`.
+
+## Changes in v3.3.1
+
+- Undo at a human prompt includes the following AI and Tybor responses. Redo replays
+  those recorded commands. A rejected action leaves the redo history intact.
+  Within a session, undo and redo also preserve intermediate stops inside an AI
+  response. These navigation stops are transient. Loading resumes recorded AI
+  responses from the saved cursor. Use replay to inspect individual commands.
+- Saves still use v2. The catalog, fingerprint and shuffle are unchanged. Random AI
+  indexes its seeded stream by the seat's choices in the current history. Old commands
+  remain authoritative, including in saves made partway through an AI response.
+- With multiple humans, confirm the active player before viewing private information
+  after a load or a change of player. Replay shows public actions and boards.
+  The handoff prompt cannot protect terminal scrollback or the save file.
+- Player controllers receive a public market snapshot. Return a built-in starter,
+  objective, placement, draw or rest command. Custom commands cannot run as AI actions.
+- Only human seats contribute to the shared achievement profile. All seats still
+  count toward standings. Existing cumulative profile data is preserved.
+- Validation tracks the actual starting inventory, including partial fixed decks,
+  and checks setup, overlap order, board connectivity and final standings.
 
 ## Build and run
 
@@ -19,6 +39,15 @@ ctest --test-dir /tmp/codex-build --output-on-failure
 With `BUILD_TESTING` enabled, CTest runs 14 groups (`cards`, `board`, `objectives`, `market`,
 `game_flow`, `tybor_ai`, `console`, `achievements`, `expansions`, `session`, `saves`,
 `builder_validator`, `ai_controllers`, `stress_fuzz`). Run `codex_tests` with one group name or no arguments for all 14.
+
+On Intel macOS with AppleClang 16, an ordinary multi-file sanitizer link can
+attach the wrong UBSan function type marker to a test callback. For example,
+`bag_operations` has the expected marker in its object file but inherits the
+marker of `test::cases` in the executable. Full LTO preserves the marker and
+keeps the indirect-call check enabled. To reproduce the sanitizer build, use
+a separate Debug directory and pass
+`-DCMAKE_CXX_FLAGS="-flto -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"`
+to CMake.
 
 - `--help` or `-h` prints usage. Options can appear in any order.
 - `--profile PATH` selects an achievement file. `--no-save` takes precedence and keeps
@@ -103,4 +132,4 @@ python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
 The Python helper validates the source tree and stages files in a new or empty directory
-(default `Projet/Codex-Naturalis-V3.3`). It does not create the ZIP archive.
+(default `Projet/Codex-Naturalis-V3.3.1`). It does not create the ZIP archive.

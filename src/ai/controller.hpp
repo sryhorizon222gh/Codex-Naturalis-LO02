@@ -4,7 +4,7 @@
 #include "session/session.hpp"
 
 #include <iosfwd>
-#include <random>
+#include <cstdint>
 #include <string_view>
 
 namespace codex::ai {
@@ -15,6 +15,7 @@ std::optional<AIType> aiTypeFrom(std::string_view text);
 
 class PlayerController {
 public:
+    std::unique_ptr<session::MatchCommand> checkedAction(const PlayerView& view);
     virtual ~PlayerController() = default;
     virtual std::string name() const = 0;
     virtual std::unique_ptr<session::MatchCommand> chooseAction(const PlayerView& view) = 0;
@@ -26,7 +27,7 @@ public:
     std::string name() const override { return "Random AI"; }
     std::unique_ptr<session::MatchCommand> chooseAction(const PlayerView& view) override;
 private:
-    std::mt19937 rng_;
+    std::uint32_t seed_;
 };
 
 class GreedyAI final : public PlayerController {
@@ -46,6 +47,8 @@ private:
 
 std::unique_ptr<PlayerController> makeAI(AIType type, std::uint32_t seed = 0);
 
+// Replay a recorded response for a configured AI or Tybor. Other seats require
+// a supplied controller, whose valid decision starts a branch if history remains.
 bool stepAutomatedMatch(session::MatchSession& session,
                         const std::vector<std::unique_ptr<PlayerController>>& controllers);
 int runAutomatedMatch(session::MatchSession& session,

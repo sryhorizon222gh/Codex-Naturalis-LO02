@@ -29,6 +29,7 @@ public:
     virtual ~MatchCommand() = default;
     virtual ActionResult execute(Game&) const = 0;
     virtual std::string describe(const std::vector<PlayerConfig>& players) const = 0;
+    virtual std::optional<std::size_t> seat() const { return std::nullopt; }
     virtual bool isRival() const { return false; }
     virtual std::unique_ptr<MatchCommand> clone() const = 0;
     virtual std::string serialize() const = 0;
@@ -38,6 +39,7 @@ class ChooseStarterCommand final : public MatchCommand {
 public:
     ChooseStarterCommand(std::size_t seat, CardSide side)
         : seat_(seat), side_(side) {}
+    std::optional<std::size_t> seat() const override { return seat_; }
     ActionResult execute(Game& game) const override { return game.chooseStarterSide(seat_, side_); }
     std::string describe(const std::vector<PlayerConfig>& players) const override;
     std::string serialize() const override;
@@ -52,6 +54,7 @@ class ChooseObjectiveCommand final : public MatchCommand {
 public:
     ChooseObjectiveCommand(std::size_t seat, std::size_t choiceIndex)
         : seat_(seat), choiceIndex_(choiceIndex) {}
+    std::optional<std::size_t> seat() const override { return seat_; }
     ActionResult execute(Game& game) const override { return game.chooseSecretObjective(seat_, choiceIndex_); }
     std::string describe(const std::vector<PlayerConfig>& players) const override;
     std::string serialize() const override;
@@ -66,6 +69,7 @@ class PlaceCardCommand final : public MatchCommand {
 public:
     PlaceCardCommand(std::size_t seat, CardId card, CardSide side, Coord where)
         : seat_(seat), card_(card), side_(side), where_(where) {}
+    std::optional<std::size_t> seat() const override { return seat_; }
     ActionResult execute(Game& game) const override { return game.place(seat_, card_, side_, where_); }
     std::string describe(const std::vector<PlayerConfig>& players) const override;
     std::string serialize() const override;
@@ -82,6 +86,7 @@ class DrawCardCommand final : public MatchCommand {
 public:
     DrawCardCommand(std::size_t seat, DrawSource source)
         : seat_(seat), source_(source) {}
+    std::optional<std::size_t> seat() const override { return seat_; }
     ActionResult execute(Game& game) const override { return game.draw(seat_, source_); }
     std::string describe(const std::vector<PlayerConfig>& players) const override;
     std::string serialize() const override;
@@ -96,6 +101,7 @@ class RestCommand final : public MatchCommand {
 public:
     explicit RestCommand(std::size_t seat)
         : seat_(seat) {}
+    std::optional<std::size_t> seat() const override { return seat_; }
     ActionResult execute(Game& game) const override { return game.rest(seat_); }
     std::string describe(const std::vector<PlayerConfig>& players) const override;
     std::string serialize() const override;
@@ -175,6 +181,7 @@ public:
     bool canRedo() const;
     bool undo();
     bool redo();
+    bool resumeResponses();
     bool seek(std::size_t target);
     void markCommitted();
     void sync(SessionObserver& observer, bool fresh = false, bool loaded = false);
@@ -197,12 +204,17 @@ public:
     MatchRecord toRecord() const;
 
 private:
+    std::optional<std::size_t> undoTarget() const;
+    std::size_t afterResponses(std::size_t target) const;
+    bool automatic(const MatchCommand&) const;
     void rebuild(std::size_t target);
     MatchConfig config_;
     std::vector<PlayerConfig> players_;
     std::uint32_t seed_;
     std::unique_ptr<Game> game_;
     std::vector<std::unique_ptr<MatchCommand>> actions_;
+    // Session-local navigation stops. The v2 record stores commands and the current cursor.
+    std::vector<std::size_t> redoStops_;
     std::size_t observerRevision_ = 0;
     std::size_t branchEventStart_ = 0;
     std::size_t cursor_ = 0, committedCursor_ = 0, committedEvents_ = 0, revision_ = 0;

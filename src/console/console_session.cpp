@@ -220,11 +220,6 @@ CommandResult Console::sessionCommand(const std::string& line, MatchSession* mat
         if (!match->undoAllowed())
             out << "Undo/redo is disabled for this match (not agreed before start).\n";
         else if (verb == "undo" ? match->undo() : match->redo()) {
-            const auto& bots = match->config().aiSeats;
-            if (verb == "undo" && !bots.empty() && bots.size() < match->players().size()) {
-                while (match->canUndo() && bots.count(match->game().actor()))
-                    if (!match->undo()) break;
-            }
             const auto& g = match->game();
             out << (verb == "undo" ? "Undid last action" : "Redid action")
                 << " (Round " << g.round() << ", " << phaseName(g.phase()) << ").\n";

@@ -1,3 +1,4 @@
+#include "console/match_store.hpp"
 #include "achievements/profile.hpp"
 #include "console/display.hpp"
 #include "expansions/expansion.hpp"
@@ -307,4 +308,85 @@ TEST(console, live_goals_hint_and_ai_seats)
     CHECK(runConsole(in, out, 7, store, RuleConfig{5, false}) == 0);
     EXPECT_TEXT(out.str(), "[AI]", "Final scores", "Winner |", "Press Enter for main menu");
     CHECK(!store.load().found);
+}
+
+namespace {
+const std::string randomOpening = "2\nAlice\n\nai random Bob\n\nb\n1\n";
+const std::string aliceTurn = "p 15 f -1 -1\n3\n";
+
+void compareRandomHistory(const std::string& commands)
+{
+    achievements::MemoryProfileStore profile;
+    session::MemoryMatchStore saves;
+    std::istringstream in(randomOpening + "save before\n" + aliceTurn + "save after\n" + commands + "save again\n");
+    std::ostringstream out;
+    CHECK(runConsole(in, out, 1, profile, saves) == 0);
+    EXPECT_TEXT(out.str(), "Placed ", "You drew", "[AI] Bob", "Saved match 'again'");
+    CHECK(saves.load("after").found && saves.load("after").data == saves.load("again").data);
+}
+}  // namespace
+
+TEST(console, random_history)
+{
+    compareRandomHistory("undo\nredo\nundo\nredo\n");
+}
+
+TEST(console, random_resume)
+{
+    compareRandomHistory("load before\ny\n" + aliceTurn);
+}
+
+TEST(console, ai_opening_does_not_count)
+{
+    achievements::MemoryProfileStore profile;
+    std::istringstream in(randomOpening);
+    std::ostringstream out;
+    CHECK(runConsole(in, out, 1, profile) == 0);
+    EXPECT_TEXT(out.str(), "First player: Bob", "[AI] Bob");
+    CHECK(!profile.load().found);
+}
+
+TEST(console, private_draw_resume)
+{
+    Game game(players(2), 7);
+    setup(game);
+    const auto ready = "Press Enter when " + game.activePlayer().name();
+    const auto start = "2\nP0\n\nP1\n\ny\ny\nb\nb\n\n1\n\n1\n\n" + direct(game) + "save mid\n";
+    for (auto path : {"menu\ny\nload mid\n", "load mid\ny\n"}) {
+        const auto text = run(start + path + "hand\ngoals\n3\n");
+        EXPECT_TEXT(text, "Placed ", "Draw [1-6]", "Saved match 'mid'", ready, "Press Enter or type q");
+        const auto tail = text.substr(text.rfind("First player:"));
+        CHECK(tail.find("Draw [1-6]") == std::string::npos);
+        CHECK(tail.find("Secret Objective") == std::string::npos);
+        CHECK(tail.find("You drew") == std::string::npos);
+    }
+}
+
+TEST(console, private_setup_and_replay)
+{
+    const std::string setup = "2\nP0\n\nP1\n\ny\ny\nb\nb\n\n1\n\nsave choice\n";
+    const auto text = run(setup + "menu\ny\nreplay choice\nend\nlog\nboards\nq\nload choice\n1\nhand\n");
+    const auto replay = text.substr(text.find("Replay: choice"));
+    EXPECT_TEXT(replay, "P0 chose secret objective", "Press Enter when P1", "Press Enter or type q");
+    CHECK(replay.find("Opening Hand") == std::string::npos);
+    CHECK(replay.find("Secret Objectives") == std::string::npos);
+
+    // At seed 7, P1 goes directly from choosing an objective to placing.
+    const auto place = run(setup + "1\nsave turn\nmenu\ny\nload turn\ngoals\n");
+    EXPECT_TEXT(place, "Saved match 'choice'", "Place (", "Saved match 'turn'", "Press Enter when P1");
+    const auto resumed = place.substr(place.rfind("First player:"));
+    CHECK(resumed.find("Place (") == std::string::npos && resumed.find("Secret Objective") == std::string::npos);
+}
+
+TEST(console, mixed_branch_profile)
+{
+    achievements::MemoryProfileStore profile;
+    std::istringstream in(randomOpening + aliceTurn + "undo\nredo\nundo\nundo\n" + aliceTurn +
+                          "save fork\nload fork\ny\nreplay\nend\nq\n");
+    std::ostringstream out;
+    CHECK(runConsole(in, out, 1, profile) == 0);
+    EXPECT_TEXT(out.str(), "Redid action", "Undid last action", "Placed ", "Saved match 'fork'", "Replay:");
+    const auto data = profile.load().data;
+    CHECK(data.find("cards_played=1\n") != std::string::npos);
+    CHECK(data.find("corners_covered=1\n") != std::string::npos);
 }

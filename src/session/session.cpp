@@ -375,6 +375,7 @@ MatchSession MatchSession::clone() const
     auto result = fromRecord(toRecord());
     if (!result.session) throw std::logic_error(result.error);
     result.session->revision_ = revision_;
+    result.session->redoStops_ = redoStops_;
     return std::move(*result.session);
 }
 
@@ -384,6 +385,7 @@ ActionResult MatchSession::execute(std::unique_ptr<MatchCommand> command)
     const auto prevEvents = game_->events().size();
     auto result = command->execute(*game_);
     if (!result) return result;
+    redoStops_.clear();
     actions_.resize(cursor_);
     actions_.push_back(std::move(command));
     ++cursor_;
@@ -396,12 +398,26 @@ ActionResult MatchSession::execute(std::unique_ptr<MatchCommand> command)
     return result;
 }
 
+bool MatchSession::automatic(const MatchCommand& command) const
+{
+    const auto seat = command.seat();
+    return command.isRival() || (seat && config_.aiSeats.count(*seat));
+}
+
+std::optional<std::size_t> MatchSession::undoTarget() const
+{
+    if (!undoAllowed() || game_->phase() == Phase::Finished) return {};
+    // A caller stepping inside an unfinished AI response still needs single-step
+    // history. At a human prompt, undo the last human command and all responses.
+    if (cursor_ && config_.aiSeats.count(game_->actor())) return cursor_ - 1;
+    for (auto i = cursor_; i > 0; --i)
+        if (!automatic(*actions_[i - 1])) return i - 1;
+    return {};
+}
+
 bool MatchSession::canUndo() const
 {
-    if (!undoAllowed() || game_->phase() == Phase::Finished) return false;
-    for (auto i = cursor_; i > 0; --i)
-        if (!actions_[i - 1]->isRival()) return true;
-    return false;
+    return undoTarget().has_value();
 }
 
 bool MatchSession::canRedo() const
@@ -411,24 +427,41 @@ bool MatchSession::canRedo() const
 
 bool MatchSession::undo()
 {
-    if (!canUndo()) return false;
-    auto target = cursor_;
-    while (target && actions_[target - 1]->isRival()) --target;
-    return seek(target - 1);
+    const auto target = undoTarget();
+    if (!target) return false;
+    redoStops_.push_back(cursor_);
+    rebuild(*target);
+    ++revision_;
+    return true;
 }
 
 bool MatchSession::redo()
 {
     if (!canRedo()) return false;
-    auto target = cursor_ + 1;
-    while (target < actionCount() && actions_[target]->isRival()) ++target;
-    return seek(target);
+    if (redoStops_.empty()) return seek(afterResponses(cursor_ + 1));
+    rebuild(redoStops_.back());
+    redoStops_.pop_back();
+    ++revision_;
+    return true;
+}
+
+std::size_t MatchSession::afterResponses(std::size_t target) const
+{
+    while (target < actionCount() && automatic(*actions_[target])) ++target;
+    return target;
+}
+
+bool MatchSession::resumeResponses()
+{
+    const auto target = afterResponses(cursor_);
+    return target != cursor_ && seek(target);
 }
 
 bool MatchSession::seek(std::size_t target)
 {
     if (target > actionCount()) return false;
     rebuild(target);
+    redoStops_.clear();
     ++revision_;
     return true;
 }

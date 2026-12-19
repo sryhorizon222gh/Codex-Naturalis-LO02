@@ -2,6 +2,7 @@
 #include "ai/controller.hpp"
 
 #include <sstream>
+#include <type_traits>
 
 using namespace codex;
 using namespace codex::ai;
@@ -124,4 +125,81 @@ TEST(ai_controllers, benchmark)
         CHECK(std::getline(lines, line));
         CHECK(line.size() == header.size() && line.find(makeAI(row.type)->name()) == 0);
     }
+}
+
+TEST(ai_controllers, opaque_market)
+{
+    auto decks = shuffledDeckOrder(StandardCardFactory{}.createCatalog(), 1);
+    auto build = [&] {
+        Game g(StandardCardFactory{}.createCatalog(), StandardObjectiveFactory{}.createCatalog(),
+               test::players(2), decks, nullptr, 1);
+        test::setup(g);
+        test::playCard(g);
+        return g;
+    };
+    auto a = build();
+    std::swap(decks.resource[0], decks.resource[1]);
+    auto b = build();
+    PlayerView x(a, a.actor()), y(b, b.actor());
+    CHECK(!std::is_convertible_v<decltype(x.market()), Market>);
+    for (auto kind : {CardCategory::Resource, CardCategory::Gold}) {
+        CHECK(x.market().deckSize(kind) == y.market().deckSize(kind));
+        CHECK(x.market().topKingdom(kind) == y.market().topKingdom(kind));
+    }
+    for (auto source : kAllDrawSources) {
+        CHECK(x.market().visible(source) == y.market().visible(source));
+        CHECK(x.market().canDraw(source) == y.market().canDraw(source));
+    }
+    for (auto type : {AIType::Random, AIType::Greedy, AIType::Heuristic})
+        CHECK(makeAI(type, 5)->chooseAction(x)->serialize() == makeAI(type, 5)->chooseAction(y)->serialize());
+}
+
+TEST(ai_controllers, reject_controller_code_in_game)
+{
+    struct Probe final : MatchCommand {
+        ActionResult execute(Game& g) const override { return g.chooseStarterSide(0, test::back); }
+        std::string describe(const std::vector<PlayerConfig>&) const override { return {}; }
+        std::string serialize() const override { return "starter 0 b"; }
+        std::unique_ptr<MatchCommand> clone() const override { return std::make_unique<Probe>(); }
+    };
+    struct Controller final : PlayerController {
+        std::string name() const override { return "Probe"; }
+        std::unique_ptr<MatchCommand> chooseAction(const PlayerView&) override { return std::make_unique<Probe>(); }
+    };
+    MatchSession match(test::players(2), 1);
+    std::vector<std::unique_ptr<PlayerController>> bots;
+    bots.push_back(std::make_unique<Controller>());
+    THROWS(std::logic_error, stepAutomatedMatch(match, bots));
+    CHECK(match.cursor() == 0 && match.game().actor() == 0);
+}
+
+TEST(ai_controllers, resume_mid_response)
+{
+    MatchConfig config;
+    config.aiSeats = {{1, "random"}, {2, "random"}};
+    MatchSession match(test::players(3), 1, config);
+    CHECK(match.chooseStarterSide(0, test::back));
+    CHECK(match.chooseStarterSide(1, test::front));
+    CHECK(match.chooseStarterSide(2, test::back));
+    const auto saved = serializeRecord(match.toRecord());
+    CHECK(match.seek(1));
+    // The original commands must suffice even if no controller is available.
+    CHECK(stepAutomatedMatch(match, {}) && match.cursor() == 2);
+    CHECK(stepAutomatedMatch(match, {}) && serializeRecord(match.toRecord()) == saved);
+}
+
+TEST(ai_controllers, human_history_requires_controller)
+{
+    MatchConfig config;
+    config.aiSeats[1] = "random";
+    MatchSession m(test::players(2), 1, config);
+    CHECK(m.chooseStarterSide(0, test::front) && m.undo());
+    THROWS(std::out_of_range, stepAutomatedMatch(m, {}));
+    CHECK(m.cursor() == 0 && m.canRedo());
+    std::vector<std::unique_ptr<PlayerController>> bots(1);
+    THROWS(std::logic_error, stepAutomatedMatch(m, bots));
+    CHECK(m.cursor() == 0 && m.canRedo());
+    bots[0] = makeAI(AIType::Greedy);
+    CHECK(stepAutomatedMatch(m, bots));
+    CHECK(m.game().playerAt(0).starterSide() == test::back);
 }

@@ -3,6 +3,8 @@
 #include "core/events.hpp"
 #include "core/player.hpp"
 
+#include <set>
+
 namespace codex {
 
 enum class Phase { SetupStarter, SetupObjective, Place, Draw, Rival, Finished };
@@ -79,6 +81,8 @@ private:
     CardCatalog catalog_;
     ObjectiveCatalog objectives_;
     std::unique_ptr<RivalStrategy> rival_;
+    friend class GameStateValidator;
+    std::set<CardId> initialPlayable_;
     Market market_;
     RuleConfig rules_;
     std::vector<GameEvent> events_;

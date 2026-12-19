@@ -25,13 +25,25 @@ bool AchievementTracker::consumeDirty()
     return true;
 }
 
+void AchievementTracker::bindSeats(const Game& game)
+{
+    automated_.clear();
+    if (nextAutomated_) {
+        automated_.swap(*nextAutomated_);
+        nextAutomated_.reset();
+        automated_.erase(automated_.lower_bound(game.playerCount()), automated_.end());
+    }
+}
+
 std::vector<UnlockNotice> AchievementTracker::beginMatch(const Game& game)
 {
+    bindSeats(game);
     cursor_ = 0;
     match_.reset();
     matchUnlocks_.clear();
     runningScore_.assign(game.scores().size(), 0);
-    humans_.assign(runningScore_.size() - (game.rival() ? 1U : 0U), Seat{});
+    seats_.assign(game.playerCount(), Seat{});
+    activeSeat_ = game.firstPlayer();
     scoreAtTrigger_.clear();
     maxScoreAtTrigger_ = 0;
     finished_ = false;
@@ -41,11 +53,13 @@ std::vector<UnlockNotice> AchievementTracker::beginMatch(const Game& game)
 
 void AchievementTracker::resync(const Game& game, std::size_t committedEvents, bool clearMatchUnlocks)
 {
+    if (nextAutomated_ || seats_.size() != game.playerCount()) bindSeats(game);
     cursor_ = 0;
     match_.reset();
     if (clearMatchUnlocks) matchUnlocks_.clear();
     runningScore_.assign(game.scores().size(), 0);
-    humans_.assign(runningScore_.size() - (game.rival() ? 1U : 0U), Seat{});
+    seats_.assign(game.playerCount(), Seat{});
+    activeSeat_ = game.firstPlayer();
     scoreAtTrigger_.clear();
     maxScoreAtTrigger_ = 0;
     finished_ = false;
@@ -102,8 +116,8 @@ std::vector<UnlockNotice> AchievementTracker::observe(const Game& game, bool all
 
 void AchievementTracker::place(const CardCatalog& cards, const CardPlaced& event)
 {
-    if (event.seat >= humans_.size()) return;
-    auto& seat = humans_[event.seat];
+    if (!human(event.seat)) return;
+    auto& seat = seats_[event.seat];
     const auto& card = cards.at(event.card);
     profile_.addStat(StatKey::CardsPlayed);
     if (auto kingdom = card.kingdom()) {
@@ -126,10 +140,10 @@ void AchievementTracker::place(const CardCatalog& cards, const CardPlaced& event
 
 void AchievementTracker::cover(const CardCatalog& cards, const CornerCovered& event)
 {
-    if (event.seat >= humans_.size()) return;
+    if (!human(event.seat)) return;
     profile_.addStat(StatKey::CornersCovered);
     if (pending_ && pending_->placement.seat == event.seat) ++pending_->coveredCount;
-    auto& seat = humans_[event.seat];
+    auto& seat = seats_[event.seat];
     const auto it = seat.boardFaces.find(event.tile);
     if (it != seat.boardFaces.end() && event.corner < 4) {
         const auto& [id, side] = it->second;
@@ -157,7 +171,7 @@ void AchievementTracker::process(const Game& game, const GameEvent& event)
 {
     if (auto corner = std::get_if<CornerCovered>(&event)) return cover(game.catalog(), *corner);
     if (auto change = std::get_if<ResourceChanged>(&event)) {
-        if (change->seat >= humans_.size()) return;
+        if (!human(change->seat)) return;
         for (auto symbol : {Symbol::Plant, Symbol::Animal, Symbol::Fungi, Symbol::Insect})
             if (change->after.count(symbol) >= 10) match_.setFlag("monoculture");
         if (pending_ && pending_->placement.seat == change->seat) pending_->after = change->after;
@@ -170,25 +184,27 @@ void AchievementTracker::process(const Game& game, const GameEvent& event)
     }
 
     flushPending(game.catalog());
-    if (auto starter = std::get_if<StarterPlaced>(&event)) {
-        if (starter->seat < humans_.size())
-            humans_[starter->seat].boardFaces[{0, 0}] = {starter->card, starter->side};
+    if (auto turn = std::get_if<TurnChanged>(&event)) {
+        activeSeat_ = turn->seat;
+    } else if (auto starter = std::get_if<StarterPlaced>(&event)) {
+        if (human(starter->seat))
+            seats_[starter->seat].boardFaces[{0, 0}] = {starter->card, starter->side};
     } else if (auto placed = std::get_if<CardPlaced>(&event)) {
         place(game.catalog(), *placed);
     } else if (auto draw = std::get_if<CardDrawn>(&event)) {
-        if (draw->seat >= humans_.size()) return;
-        auto& seat = humans_[draw->seat];
+        if (!human(draw->seat)) return;
+        auto& seat = seats_[draw->seat];
         ++seat.drawnCards;
         if (draw->source != DrawSource::ResourceDeck && draw->source != DrawSource::GoldDeck)
             seat.drewOnlyDecks = false;
     } else if (auto rest = std::get_if<PlayerRested>(&event)) {
-        if (rest->seat < humans_.size()) match_.setFlag("no_way_out");
+        if (human(rest->seat)) match_.setFlag("no_way_out");
     } else if (auto end = std::get_if<EndTriggered>(&event)) {
         if (scoreAtTrigger_.empty()) {
             scoreAtTrigger_ = runningScore_;
             maxScoreAtTrigger_ = *std::max_element(runningScore_.begin(), runningScore_.end());
         }
-        if (end->reason == EndReason::EmptyDecks) match_.setFlag("empty_shelves");
+        if (human(activeSeat_) && end->reason == EndReason::EmptyDecks) match_.setFlag("empty_shelves");
     } else if (std::holds_alternative<GameFinished>(event) && !finished_) {
         finished_ = true;
         if (game.result()) {
@@ -201,8 +217,10 @@ void AchievementTracker::process(const Game& game, const GameEvent& event)
 
 void AchievementTracker::finish(const Game& game, const GameResult& result)
 {
+    if (automated_.size() == seats_.size()) return;
     profile_.addStat(StatKey::GamesCompleted);
-    for (std::size_t i = 0; i < humans_.size(); ++i) {
+    for (std::size_t i = 0; i < seats_.size(); ++i) {
+        if (!human(i)) continue;
         const auto& row = result.rows[i];
         if (row.total() >= 30) match_.setFlag("off_the_track");
         bool all = !row.objectives.empty();
@@ -216,9 +234,9 @@ void AchievementTracker::finish(const Game& game, const GameResult& result)
 
     bool humanWon = false;
     for (auto w : result.winners) {
-        if (w >= humans_.size() || result.rows[w].isRival) continue;
+        if (!human(w) || result.rows[w].isRival) continue;
         humanWon = true;
-        const auto& seat = humans_[w];
+        const auto& seat = seats_[w];
         if (!scoreAtTrigger_.empty() && scoreAtTrigger_[w] < maxScoreAtTrigger_) match_.setFlag("comeback");
         if (seat.placedCards && seat.placedAllBack) match_.setFlag("blank_codex");
         if (seat.drawnCards && seat.drewOnlyDecks) match_.setFlag("blind_faith");
@@ -238,7 +256,7 @@ void AchievementTracker::finish(const Game& game, const GameResult& result)
             profile_.addStat(wins[static_cast<unsigned>(game.rules().rivalDifficulty)]);
         }
         if (result.decidedByTieBreaker && !humanWon) match_.setFlag("monks_privilege");
-    } else {
+    } else if (humanWon) {
         if (result.decidedByTieBreaker) match_.setFlag("tie_breaker");
         if (result.sharedVictory) match_.setFlag("shared_glory");
     }

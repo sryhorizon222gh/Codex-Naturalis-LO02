@@ -232,3 +232,51 @@ TEST(session, observer_and_ai_seats)
     bad.config.aiSeats[1] = "unknown";
     CHECK(!MatchSession::fromRecord(std::move(bad)).session);
 }
+
+TEST(session, consecutive_ai_history)
+{
+    MatchConfig config;
+    config.aiSeats = {{0, "random"}, {2, "greedy"}, {3, "random"}};
+    MatchSession s(players(4), 1, config);
+    CHECK(s.chooseStarterSide(0, back));
+    CHECK(!s.canUndo());
+    start(s);
+    while (s.game().actor() != 1) {
+        placeBack(s);
+        CHECK(s.draw(s.game().actor(), available(s.game())));
+    }
+    s.markCommitted();
+    const auto snapshot = serializeRecord(s.toRecord());
+    const auto events = s.game().events().size();
+    for (int i = 0; i < 3; ++i) {
+        CHECK(s.undo() && s.game().phase() == Phase::SetupObjective && s.game().actor() == 1);
+        CHECK(!s.chooseSecretObjective(1, 99) && s.canRedo());
+        s = load(s);
+        CHECK(s.redo() && s.game().events().size() == events);
+        CHECK(serializeRecord(s.toRecord()) == snapshot);
+    }
+    CHECK(s.seek(6));
+    auto partial = load(s);
+    CHECK(partial.resumeResponses() && serializeRecord(partial.toRecord()) == snapshot);
+    CHECK(s.undo() && s.cursor() == 5);
+    CHECK(s.chooseSecretObjective(1, 1) && !s.canRedo() && s.actionCount() == 6);
+}
+
+TEST(session, exact_intermediate_redo)
+{
+    MatchConfig config;
+    config.aiSeats = {{1, "random"}, {2, "random"}};
+    MatchSession s(players(3), 1, config);
+    start(s);
+    CHECK(s.seek(2));
+    const auto expected = serializeRecord(s.toRecord());
+    const auto events = s.game().events().size();
+    CHECK(s.undo() && s.cursor() == 1);
+    CHECK(!s.chooseStarterSide(0, front));
+    CHECK(s.redo() && s.cursor() == 2);
+    CHECK(s.game().events().size() == events && serializeRecord(s.toRecord()) == expected);
+    CHECK(s.undo() && s.undo() && s.redo() && s.cursor() == 1);
+    auto copy = s.clone();
+    CHECK(copy.redo() && copy.cursor() == 2);
+    CHECK(s.chooseStarterSide(1, front) && !s.canRedo());
+}

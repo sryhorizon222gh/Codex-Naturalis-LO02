@@ -4,9 +4,28 @@
 
 namespace codex::ai {
 
+// A copy contains only the public display, never the underlying decks.
+class MarketView {
+public:
+    MarketView(const Market&, const CardCatalog&);
+    std::optional<CardId> visible(DrawSource) const;
+    bool canDraw(DrawSource) const;
+    bool canDrawAny() const;
+    bool decksEmpty() const { return !sizes_[0] && !sizes_[1]; }
+    std::size_t deckSize(CardCategory) const;
+    std::optional<Kingdom> topKingdom(CardCategory) const;
+    std::optional<Kingdom> topKingdom(const CardCatalog&, CardCategory kind) const { return topKingdom(kind); }
+
+private:
+    std::array<std::optional<CardId>, kAllDrawSources.size()> slots_{};
+    std::array<std::size_t, 2> sizes_{};
+    std::array<std::optional<Kingdom>, 2> tops_{};
+};
+
 class PlayerView {
 public:
     PlayerView(const Game& game, std::size_t seat);
+    std::size_t decisionIndex() const;
     std::size_t seat() const { return seat_; }
     std::size_t playerCount() const { return game_->playerCount(); }
     Phase phase() const { return game_->phase(); }
@@ -19,7 +38,7 @@ public:
     const RuleConfig& rules() const { return game_->rules(); }
     const CardCatalog& catalog() const { return game_->catalog(); }
     const ObjectiveCatalog& objectives() const { return game_->objectives(); }
-    const Market& market() const { return game_->market(); }
+    MarketView market() const { return {game_->market(), catalog()}; }
     const std::vector<ObjectiveId>& publicObjectives() const { return game_->publicObjectives(); }
     std::vector<PlayerSummary> scores() const { return game_->scores(); }
     const Board& boardOf(std::size_t seat) const { return game_->playerAt(seat).board(); }

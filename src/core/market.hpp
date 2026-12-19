@@ -37,6 +37,7 @@ public:
     std::optional<CardId> draw(DrawSource source);
 
 private:
+    friend class GameStateValidator;
     struct Row {
         std::vector<CardId> deck;
         std::array<std::optional<CardId>, 2> slots{};

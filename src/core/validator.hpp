@@ -12,6 +12,9 @@ struct ValidationReport {
 class GameStateValidator {
 public:
     static ValidationReport validate(const Game& game);
+
+private:
+    static void inspectState(const Game&, ValidationReport&);
 };
 
 }  // namespace codex

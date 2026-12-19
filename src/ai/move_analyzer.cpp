@@ -137,7 +137,7 @@ std::vector<DrawEvaluation> MoveAnalyzer::analyzeDraws(const PlayerView& view, c
             } else score += w.immediatePoints * printed;
         } else {
             auto kind = source == DrawSource::GoldDeck ? CardCategory::Gold : CardCategory::Resource;
-            if (auto kingdom = market.topKingdom(catalog, kind)) {
+            if (auto kingdom = market.topKingdom(kind)) {
                 score += demand(toSymbol(*kingdom));
                 for (auto obj : ids)
                     if (matchesKingdom(view.objectives().at(obj), *kingdom)) score += w.objectiveDelta * 0.3;

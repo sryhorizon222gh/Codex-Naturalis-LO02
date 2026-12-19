@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <iomanip>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
@@ -27,7 +28,20 @@ std::optional<AIType> aiTypeFrom(std::string_view text)
     return {};
 }
 
-RandomAI::RandomAI(std::uint32_t seed) : rng_(seed) {}
+std::unique_ptr<MatchCommand> PlayerController::checkedAction(const PlayerView& view)
+{
+    auto action = chooseAction(view);
+    // Only final, engine-owned commands may receive a mutable Game.
+    const auto* cmd = action.get();
+    if (!dynamic_cast<const ChooseStarterCommand*>(cmd) && !dynamic_cast<const ChooseObjectiveCommand*>(cmd) &&
+        !dynamic_cast<const PlaceCardCommand*>(cmd) && !dynamic_cast<const DrawCardCommand*>(cmd) &&
+        !dynamic_cast<const RestCommand*>(cmd))
+        throw std::logic_error("Unsupported AI action");
+    if (cmd->seat() != view.seat()) throw std::logic_error("Wrong AI seat");
+    return action;
+}
+
+RandomAI::RandomAI(std::uint32_t seed) : seed_(seed) {}
 HeuristicAI::HeuristicAI(HeuristicWeights weights) : weights_(weights) {}
 
 std::unique_ptr<PlayerController> makeAI(AIType type, std::uint32_t seed)
@@ -75,11 +89,12 @@ auto place(std::size_t seat, const PlacementEvaluation& move)
 
 DrawSource greedyDraw(const PlayerView& view)
 {
+    const auto market = view.market();
     const auto bag = view.selfBoard().visibleCounts(view.catalog());
     std::optional<DrawSource> best;
     int points = -1;
     for (auto source : {DrawSource::GoldA, DrawSource::GoldB}) {
-        if (auto id = view.market().visible(source)) {
+        if (auto id = market.visible(source)) {
             const auto& card = view.catalog().at(*id);
             if (!bag.contains(card.cost(CardSide::Front))) continue;
             const auto* bonus = card.bonus(CardSide::Front);
@@ -92,7 +107,7 @@ DrawSource greedyDraw(const PlayerView& view)
     }
     if (best) return *best;
     for (auto source : kAllDrawSources)
-        if (view.market().canDraw(source)) return source;
+        if (market.canDraw(source)) return source;
     throw std::logic_error("No legal draw");
 }
 
@@ -100,22 +115,26 @@ DrawSource greedyDraw(const PlayerView& view)
 
 std::unique_ptr<MatchCommand> RandomAI::chooseAction(const PlayerView& v)
 {
+    // Index the stream by committed choices, never by calls to the strategy.
+    std::mt19937 rng(seed_);
+    rng.discard(v.decisionIndex());
     const auto seat = v.seat();
     switch (v.phase()) {
     case Phase::SetupStarter:
-        return std::make_unique<ChooseStarterCommand>(seat, nextIndex(rng_, 2) ? CardSide::Back : CardSide::Front);
+        return std::make_unique<ChooseStarterCommand>(seat, nextIndex(rng, 2) ? CardSide::Back : CardSide::Front);
     case Phase::SetupObjective:
-        return std::make_unique<ChooseObjectiveCommand>(seat, nextIndex(rng_, v.selfOfferedObjectives().size()));
+        return std::make_unique<ChooseObjectiveCommand>(seat, nextIndex(rng, v.selfOfferedObjectives().size()));
     case Phase::Place: {
         auto moves = previews(v);
         if (moves.empty()) return std::make_unique<RestCommand>(seat);
-        return place(seat, moves[nextIndex(rng_, moves.size())]);
+        return place(seat, moves[nextIndex(rng, moves.size())]);
     }
     case Phase::Draw: {
+        const auto market = v.market();
         std::vector<DrawSource> sources;
         for (auto source : kAllDrawSources)
-            if (v.market().canDraw(source)) sources.push_back(source);
-        return std::make_unique<DrawCardCommand>(seat, sources.at(nextIndex(rng_, sources.size())));
+            if (market.canDraw(source)) sources.push_back(source);
+        return std::make_unique<DrawCardCommand>(seat, sources.at(nextIndex(rng, sources.size())));
     }
     default: throw std::logic_error("No player action");
     }
@@ -162,13 +181,14 @@ bool stepAutomatedMatch(MatchSession& session, const std::vector<std::unique_ptr
 {
     const auto& game = session.game();
     if (game.phase() == Phase::Finished) return false;
+    const bool automatic = game.phase() == Phase::Rival || session.config().aiSeats.count(game.actor());
+    if (automatic && session.cursor() < session.actionCount()) return session.seek(session.cursor() + 1);
     ActionResult result;
     if (game.phase() == Phase::Rival) result = session.playRival();
     else {
         const auto& controller = controllers.at(game.actor());
         if (!controller) throw std::logic_error("Missing player controller");
-        auto action = controller->chooseAction(PlayerView(game, game.actor()));
-        if (!action) throw std::logic_error("Missing player action");
+        auto action = controller->checkedAction(PlayerView(game, game.actor()));
         result = session.execute(std::move(action));
     }
     if (!result) throw std::logic_error(result.error);

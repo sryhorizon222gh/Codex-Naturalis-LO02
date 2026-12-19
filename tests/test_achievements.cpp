@@ -275,3 +275,55 @@ TEST(achievements, resync_prefix)
     CHECK(!tracker.isDirty() && tracker.matchUnlocks().empty());
     CHECK(serializeSnapshot(tracker.profile().save()) == snapshot);
 }
+
+TEST(achievements, mixed_seats)
+{
+    for (int mode : {0, 1, 2, 3}) {
+        Game g(players(2), 1);
+        auto result = scores(10, 10);
+        result.rows[0].objectives = {{1, "AI", 3, 3}};
+        result.rows[1].objectives = {{2, "Human", 1, 1}};
+        result.sharedVictory = mode == 2;
+        result.decidedByTieBreaker = !result.sharedVictory;
+        if (mode == 1) result.winners = {1};
+        if (mode == 2) result.winners = {0, 1};
+        replay(g, {CardPlaced{0, 1, back, {1, 1}}, CornerCovered{0, {}, 0},
+                   TurnChanged{0, 1}, EndTriggered{EndReason::EmptyDecks},
+                   CardPlaced{1, 2, back, {1, 1}}, CornerCovered{1, {}, 0}}, result);
+        AchievementTracker tracker;
+        tracker.setAutomatedSeats({0});
+        if (mode == 3) tracker.setAutomatedSeats({0, 1});
+        tracker.beginMatch(g);
+        tracker.resync(g, g.events().size(), true);
+        tracker.observe(g);
+        const auto& p = tracker.profile();
+        for (auto key : {Key::CardsPlayed, Key::CornersCovered, Key::GamesCompleted, Key::ObjectiveMatches})
+            CHECK(p.stat(key) == (mode == 3 ? 0 : 1));
+        CHECK(p.stat(Key::GamesWon) == (mode == 1 || mode == 2));
+        CHECK(p.isUnlocked("shared_glory") == (mode == 2));
+        CHECK(p.isUnlocked("tie_breaker") == (mode == 1));
+        CHECK(!p.isUnlocked("empty_shelves") && !p.isUnlocked("triple_harmony"));
+    }
+}
+
+TEST(achievements, automated_seats_are_match_local)
+{
+    AchievementTracker tracker;
+    Game solo(players(1), 1);
+    setup(solo);
+    finish(solo);
+    tracker.setAutomatedSeats({1});
+    tracker.beginMatch(solo);
+    CHECK(tracker.profile().stat(Key::GamesCompleted) == 1);
+    Game local(players(2), 1);
+    setup(local);
+    playCard(local);
+    tracker.setAutomatedSeats({local.actor()});
+    tracker.beginMatch(local);
+    const auto before = tracker.profile().stat(Key::CardsPlayed);
+    tracker.resync(local, 0);
+    tracker.observe(local);
+    CHECK(tracker.profile().stat(Key::CardsPlayed) == before);
+    tracker.beginMatch(local);
+    CHECK(tracker.profile().stat(Key::CardsPlayed) == before + 1);
+}

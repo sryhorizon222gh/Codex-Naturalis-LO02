@@ -3,6 +3,8 @@
 #include "achievements/factory.hpp"
 #include "core/game.hpp"
 
+#include <set>
+
 namespace codex::achievements {
 
 struct UnlockNotice {
@@ -15,6 +17,8 @@ class AchievementTracker {
 public:
     explicit AchievementTracker(AchievementCatalog catalog = StandardAchievementFactory{}.createCatalog(),
                                 AchievementProfile profile = {});
+    // Consumed by the next beginMatch or resync. Same-match navigation keeps the binding.
+    void setAutomatedSeats(std::set<std::size_t> seats) { nextAutomated_ = std::move(seats); }
     std::vector<UnlockNotice> beginMatch(const Game&);
     std::vector<UnlockNotice> observe(const Game&, bool allowCumulative = true);
     void resync(const Game& game, std::size_t committedEvents, bool clearMatchUnlocks = false);
@@ -50,7 +54,12 @@ private:
     MatchStats match_;
     std::vector<UnlockNotice> matchUnlocks_;
     std::size_t cursor_ = 0;
-    std::vector<Seat> humans_;
+    bool human(std::size_t seat) const { return seat < seats_.size() && !automated_.count(seat); }
+    void bindSeats(const Game&);
+    std::optional<std::set<std::size_t>> nextAutomated_;
+    std::set<std::size_t> automated_;
+    std::size_t activeSeat_ = 0;
+    std::vector<Seat> seats_;
     std::vector<int> runningScore_, scoreAtTrigger_;
     int maxScoreAtTrigger_ = 0;
     bool finished_ = false;

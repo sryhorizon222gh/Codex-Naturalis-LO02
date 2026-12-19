@@ -3,6 +3,7 @@
 #include "console/display.hpp"
 
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <sstream>
 
@@ -219,7 +220,7 @@ void Console::playAiTurn(MatchSession& match, bool recordNotes)
 {
     const auto& game = match.game();
     ai::PlayerView view(game, game.actor());
-    auto cmd = aiControllers_.at(game.actor())->chooseAction(view);
+    auto cmd = aiControllers_.at(game.actor())->checkedAction(view);
     auto note = "[AI] " + cmd->describe(match.players());
     const bool placing = game.phase() == Phase::Place && !view.canRest();
     const auto action = match.execute(std::move(cmd));
@@ -240,15 +241,21 @@ void Console::play(MatchSession match, bool loaded)
             pendingLoad.reset();
             loaded = starting = true;
         }
+        // A v2 record can stop inside a sequence of automatic commands.
+        if (starting && loaded) match.resumeResponses();
         const auto& game = match.game();
         const auto& bots = match.config().aiSeats;
         const auto humanCount = match.players().size() - bots.size();
         const bool hasHumanSeat = humanCount > 0;
         if (starting) {
             aiControllers_.clear();
-            for (const auto& [seat, kind] : bots)
+            std::set<std::size_t> automated;
+            for (const auto& [seat, kind] : bots) {
+                automated.insert(seat);
                 aiControllers_[seat] = ai::makeAI(*ai::aiTypeFrom(kind),
                     match.seed() + static_cast<std::uint32_t>(seat + 1));
+            }
+            tracker_.setAutomatedSeats(std::move(automated));
             soloNotes_.clear();
             if (hasHumanSeat) match.sync(observer_, !loaded, loaded);
             announcedFirst = game.phase() != Phase::SetupStarter && game.phase() != Phase::SetupObjective;
@@ -266,13 +273,14 @@ void Console::play(MatchSession match, bool loaded)
             if (hasHumanSeat && game.phase() != Phase::Finished) match.sync(observer_);
             continue;
         }
-        if (!game.rival() && humanCount > 1 && (game.phase() == Phase::SetupObjective || game.phase() == Phase::Place ||
-            (game.phase() == Phase::Draw && lastHumanActor && *lastHumanActor != game.actor()))) {
+        const bool privateTurn = game.phase() == Phase::SetupObjective ||
+                                 game.phase() == Phase::Place || game.phase() == Phase::Draw;
+        if (privateTurn && humanCount > 1 && lastHumanActor != game.actor()) {
             out << std::string(60, '\n');
             wait("Press Enter when " + game.activePlayer().name() + " is ready (or q to quit) > ");
         }
-        if (game.phase() != Phase::Rival && game.phase() != Phase::Finished)
-            lastHumanActor = game.actor();
+        if (privateTurn) lastHumanActor = game.actor();
+        else if (game.phase() == Phase::SetupStarter) lastHumanActor.reset();
         switch (game.phase()) {
         case Phase::SetupStarter:
         case Phase::SetupObjective: setup(match); break;
@@ -306,7 +314,7 @@ void Console::play(MatchSession match, bool loaded)
 
 void Console::menu(std::uint32_t& seed)
 {
-    out << "\nCodex Naturalis v3.3\n1 vs Tybor (easy/standard/hard) | 2-4 local/AI players | rules | load | saves | delete <name> | replay | style | ach\n";
+    out << "\nCodex Naturalis v3.3.1\n1 vs Tybor (easy/standard/hard) | 2-4 local/AI players | rules | load | saves | delete <name> | replay | style | ach\n";
     showRules(out, defaults_.rules, toString(defaults_.expansion));
     const auto line = lower(read("Players [1-4] (help/q) > "));
     if (line == "q" || line == "quit") throw Navigation::Quit;

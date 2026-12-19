@@ -65,6 +65,9 @@ Game::Game(CardCatalog cards, ObjectiveCatalog objectives, std::vector<PlayerCon
       market_(catalog_, [&] {
           validatePlayers(players, rival_ ? std::optional<std::string_view>(rival_->name()) : std::nullopt, rules.triggerScore);
           auto order = decks ? std::move(*decks) : shuffledDeckOrder(catalog_, seed);
+          // Include cards claimed during rival preparation, even with a partial deck.
+          initialPlayable_.insert(order.resource.begin(), order.resource.end());
+          initialPlayable_.insert(order.gold.begin(), order.gold.end());
           if (rival_) {
               Market::validate(catalog_, order);
               rival_->prepare(catalog_, order);
