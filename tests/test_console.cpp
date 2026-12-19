@@ -279,3 +279,32 @@ TEST(console, kingdom_tag)
     display::showLegend(out, display::Style::Color);
     EXPECT_TEXT(out.str(), "[F]", "P=Plant(grn)", "[X]=front kingdom");
 }
+
+TEST(console, live_goals_hint_and_ai_seats)
+{
+    Game g(players(1), 7);
+    setup(g);
+    const std::string info = "goals\nprogress\nhint\n";
+    EXPECT_TEXT(run(opening + info + direct(g) + info),
+                "Public Objectives", "Progress:", "Secret Objective", "Progress:", "Projected total:",
+                "Progress:", "Projected total:", "Placement Hints (top 3)", "[1] p ", "Placed ",
+                "Progress:", "Projected total:", "Progress:", "Projected total:", "Draw Hints", "[1] ");
+
+    const auto hybrid = run("2\nAlice\n\nai heuristic\n\nb\n1\nhint\ngoals\nsave hybrid\n"
+                            "menu\ny\nsaves\nload hybrid\nhint\nundo\n");
+    EXPECT_TEXT(hybrid, "[AI] Heuristic AI", "Placement Hints", "Projected total:",
+                "hybrid | Alice, Heuristic AI [AI]", "Placement Hints",
+                "Undid last action", "Choose secret objective [1/2]");
+    CHECK(hybrid.find("Allow undo/redo?") == std::string::npos);
+    CHECK(hybrid.find("Press Enter when") == std::string::npos);
+    EXPECT_TEXT(run("4\nAlice\n\nai\nai invalid\nai random\n\nai random\n\nai greedy Bot Three\n\nsave bots\nsaves\n"),
+                "Use: ai random", "Use: ai random",
+                "bots | Alice, Random AI [AI], Random AI 2 [AI], Bot Three [AI]");
+
+    achievements::MemoryProfileStore store;
+    std::istringstream in("2\nai heuristic\n\nai greedy\n\n\n");
+    std::ostringstream out;
+    CHECK(runConsole(in, out, 7, store, RuleConfig{5, false}) == 0);
+    EXPECT_TEXT(out.str(), "[AI]", "Final scores", "Winner |", "Press Enter for main menu");
+    CHECK(!store.load().found);
+}

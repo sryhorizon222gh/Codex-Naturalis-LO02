@@ -16,14 +16,67 @@ const char* displayName(ExpansionId id)
     return id == ExpansionId::Standard ? "Standard" : "Forest Chronicles";
 }
 
-std::optional<ExpansionId> expansionFrom(std::string_view text)
+namespace {
+std::string trim(std::string_view text)
 {
     constexpr auto space = " \t\r\n\v\f";
     const auto start = text.find_first_not_of(space);
     if (start == text.npos) return {};
-    std::string key(text.substr(start, text.find_last_not_of(space) - start + 1));
+    return std::string(text.substr(start, text.find_last_not_of(space) - start + 1));
+}
+
+std::string normalizedId(std::string_view text)
+{
+    auto key = trim(text);
     for (char& c : key)
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
+    return key;
+}
+}  // namespace
+
+ExpansionRegistry ExpansionRegistry::createDefault()
+{
+    ExpansionRegistry registry;
+    registry.registerExpansion({"standard", "Standard", [](auto base) { return base; },
+                                [](auto base) { return base; }});
+    registry.registerExpansion({"chronicles", "Forest Chronicles",
+        [](auto base) { return std::make_unique<ChroniclesCardFactory>(std::move(base)); },
+        [](auto base) { return std::make_unique<ChroniclesObjectiveFactory>(std::move(base)); }});
+    return registry;
+}
+
+void ExpansionRegistry::registerExpansion(ExpansionDescriptor descriptor)
+{
+    descriptor.id = normalizedId(descriptor.id);
+    descriptor.name = trim(descriptor.name);
+    if (descriptor.id.empty() || descriptor.name.empty())
+        throw std::invalid_argument("Missing expansion id or name.");
+    if (!entries_.try_emplace(descriptor.id, std::move(descriptor)).second)
+        throw std::invalid_argument("Duplicate expansion id.");
+}
+
+bool ExpansionRegistry::contains(std::string_view id) const
+{
+    return entries_.count(normalizedId(id)) != 0;
+}
+
+const ExpansionDescriptor& ExpansionRegistry::at(std::string_view id) const
+{
+    auto it = entries_.find(normalizedId(id));
+    if (it == entries_.end()) throw std::invalid_argument("Unknown expansion id.");
+    return it->second;
+}
+
+std::vector<std::string> ExpansionRegistry::ids() const
+{
+    std::vector<std::string> result;
+    for (const auto& entry : entries_) result.push_back(entry.first);
+    return result;
+}
+
+std::optional<ExpansionId> expansionFrom(std::string_view text)
+{
+    const auto key = normalizedId(text);
     for (auto id : {ExpansionId::Standard, ExpansionId::Chronicles})
         if (key == toString(id)) return id;
     return {};
@@ -63,8 +116,16 @@ CardFactoryDecorator::CardFactoryDecorator(std::unique_ptr<CardFactory> inner)
 
 std::unique_ptr<CardFactory> makeCardFactory(ExpansionId id)
 {
-    auto base = std::make_unique<StandardCardFactory>();
-    if (id == ExpansionId::Chronicles) return std::make_unique<ChroniclesCardFactory>(std::move(base));
+    return ExpansionRegistry::createDefault().buildCardFactory({toString(id)});
+}
+
+std::unique_ptr<CardFactory> ExpansionRegistry::buildCardFactory(const std::vector<std::string>& expansionIds) const
+{
+    std::unique_ptr<CardFactory> base = std::make_unique<StandardCardFactory>();
+    for (const auto& id : expansionIds) {
+        const auto& decorate = at(id).decorateCards;
+        if (decorate) base = decorate(std::move(base));
+    }
     return base;
 }
 
@@ -76,8 +137,16 @@ ObjectiveFactoryDecorator::ObjectiveFactoryDecorator(std::unique_ptr<ObjectiveFa
 
 std::unique_ptr<ObjectiveFactory> makeObjectiveFactory(ExpansionId id)
 {
-    auto base = std::make_unique<StandardObjectiveFactory>();
-    if (id == ExpansionId::Chronicles) return std::make_unique<ChroniclesObjectiveFactory>(std::move(base));
+    return ExpansionRegistry::createDefault().buildObjectiveFactory({toString(id)});
+}
+
+std::unique_ptr<ObjectiveFactory> ExpansionRegistry::buildObjectiveFactory(const std::vector<std::string>& expansionIds) const
+{
+    std::unique_ptr<ObjectiveFactory> base = std::make_unique<StandardObjectiveFactory>();
+    for (const auto& id : expansionIds) {
+        const auto& decorate = at(id).decorateObjectives;
+        if (decorate) base = decorate(std::move(base));
+    }
     return base;
 }
 

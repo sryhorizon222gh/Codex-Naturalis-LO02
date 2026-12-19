@@ -3,9 +3,37 @@
 #include "core/factory.hpp"
 #include "core/game.hpp"
 
+#include <functional>
+#include <map>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace codex::expansions {
+
+using CardDecoratorFn = std::function<std::unique_ptr<CardFactory>(std::unique_ptr<CardFactory>)>;
+using ObjectiveDecoratorFn = std::function<std::unique_ptr<ObjectiveFactory>(std::unique_ptr<ObjectiveFactory>)>;
+
+struct ExpansionDescriptor {
+    std::string id;
+    std::string name;
+    CardDecoratorFn decorateCards;
+    ObjectiveDecoratorFn decorateObjectives;
+};
+
+class ExpansionRegistry {
+public:
+    static ExpansionRegistry createDefault();
+    void registerExpansion(ExpansionDescriptor descriptor);
+    bool contains(std::string_view id) const;
+    const ExpansionDescriptor& at(std::string_view id) const;
+    std::vector<std::string> ids() const;
+    std::unique_ptr<CardFactory> buildCardFactory(const std::vector<std::string>& expansionIds) const;
+    std::unique_ptr<ObjectiveFactory> buildObjectiveFactory(const std::vector<std::string>& expansionIds) const;
+
+private:
+    std::map<std::string, ExpansionDescriptor, std::less<>> entries_;
+};
 
 enum class ExpansionId { Standard, Chronicles };
 const char* toString(ExpansionId);

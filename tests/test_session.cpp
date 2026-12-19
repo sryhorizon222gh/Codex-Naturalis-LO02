@@ -174,3 +174,61 @@ TEST(session, records)
     r.actions.push_back(nullptr);
     CHECK(!MatchSession::fromRecord(std::move(r)).session);
 }
+
+TEST(session, observer_and_ai_seats)
+{
+    struct Observer final : SessionObserver {
+        std::vector<std::string> calls;
+        void onMatchStarted(const Game&) override { calls.push_back("start"); }
+        void onActionsCommitted(const Game&) override { calls.push_back("commit"); }
+        void onSessionResynced(const Game& g, std::size_t events, bool loaded, bool branch) override
+        {
+            CHECK(!(loaded && branch));
+            CHECK(events <= g.events().size());
+            calls.push_back((loaded ? "load " : branch ? "branch " : "sync ") + std::to_string(events));
+        }
+    } observer;
+    MatchConfig config;
+    config.aiSeats[1] = "heuristic";
+    MatchSession s(players(2), 7, config);
+    s.sync(observer, true);
+    start(s);
+    s.sync(observer);
+    const auto before = std::to_string(s.game().events().size());
+    placeBack(s);
+    s.sync(observer);
+    s.sync(observer);
+    const auto after = std::to_string(s.game().events().size());
+    CHECK(s.undo());
+    s.sync(observer);
+    CHECK(s.redo());
+    s.sync(observer);
+    CHECK(s.undo());
+    s.sync(observer);
+    placeBack(s, 1);
+    s.sync(observer);
+    CHECK(!s.hasPendingBranch() && !s.hasUncommittedActions());
+    const auto text = serializeRecord(s.toRecord());
+    CHECK(text.find("ai_seat=1|heuristic\naction=") != std::string::npos);
+    auto restored = load(s);
+    CHECK(restored.config().aiSeats == config.aiSeats);
+    restored.sync(observer, false, true);
+    const std::vector<std::string> expected{"start", "commit", "commit", "sync " + before,
+        "sync " + after, "sync " + before, "branch " + before,
+        "load " + std::to_string(s.game().events().size())};
+    CHECK(observer.calls == expected);
+
+    const auto plain = serializeRecord(MatchSession(players(2), 7).toRecord());
+    CHECK(plain.find("ai_seat=") == std::string::npos);
+    for (auto line : {"2|random", "1|unknown", "1", "|greedy", "0|random|greedy", "0|greedy\nai_seat=0|random"})
+        CHECK(!deserializeRecord(plain + "ai_seat=" + line + "\n").record);
+    const auto solo = serializeRecord(MatchSession(players(1), 7).toRecord());
+    CHECK(!deserializeRecord(solo + "ai_seat=0|random\n").record);
+    config.aiSeats = {{0, "random"}};
+    THROWS(std::invalid_argument, MatchSession(players(1), 7, config));
+    config.aiSeats = {{2, "random"}};
+    THROWS(std::invalid_argument, MatchSession(players(2), 7, config));
+    auto bad = s.toRecord();
+    bad.config.aiSeats[1] = "unknown";
+    CHECK(!MatchSession::fromRecord(std::move(bad)).session);
+}

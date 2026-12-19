@@ -2,12 +2,26 @@
 
 #include "expansions/expansion.hpp"
 
+#include <map>
+
 namespace codex::session {
+
+bool isValidAiSeatType(std::string_view type);
+
+class SessionObserver {
+public:
+    virtual ~SessionObserver() = default;
+    virtual void onMatchStarted(const Game& game) = 0;
+    virtual void onSessionResynced(const Game& game, std::size_t committedEvents,
+                                   bool loaded, bool branched) = 0;
+    virtual void onActionsCommitted(const Game& game) = 0;
+};
 
 struct MatchConfig {
     RuleConfig rules{};
     expansions::ExpansionId expansion = expansions::ExpansionId::Standard;
     bool undoAllowed = true;
+    std::map<std::size_t, std::string> aiSeats{};
 };
 
 class MatchCommand {
@@ -163,6 +177,7 @@ public:
     bool redo();
     bool seek(std::size_t target);
     void markCommitted();
+    void sync(SessionObserver& observer, bool fresh = false, bool loaded = false);
 
     const Game& game() const { return *game_; }
     const MatchConfig& config() const { return config_; }
@@ -188,6 +203,7 @@ private:
     std::uint32_t seed_;
     std::unique_ptr<Game> game_;
     std::vector<std::unique_ptr<MatchCommand>> actions_;
+    std::size_t observerRevision_ = 0;
     std::size_t branchEventStart_ = 0;
     std::size_t cursor_ = 0, committedCursor_ = 0, committedEvents_ = 0, revision_ = 0;
 };

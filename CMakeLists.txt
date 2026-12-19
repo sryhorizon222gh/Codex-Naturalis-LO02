@@ -51,8 +51,9 @@ add_library(codex_ai STATIC src/ai/player_view.cpp src/ai/move_analyzer.cpp src/
 target_link_libraries(codex_ai PUBLIC codex_session)
 enable_project_warnings(codex_ai)
 
-add_library(codex_console STATIC src/console/match_store.cpp src/console/profile_store.cpp src/console/display.cpp src/console/console.cpp)
-target_link_libraries(codex_console PUBLIC codex_achievements codex_session)
+add_library(codex_console STATIC src/console/match_store.cpp src/console/profile_store.cpp src/console/display.cpp
+    src/console/console_view.cpp src/console/console_session.cpp src/console/console.cpp)
+target_link_libraries(codex_console PUBLIC codex_achievements codex_session codex_ai)
 enable_project_warnings(codex_console)
 
 add_executable(codex_naturalis src/console/main.cpp)

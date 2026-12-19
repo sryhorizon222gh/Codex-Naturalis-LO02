@@ -95,3 +95,42 @@ TEST(expansions, diamonds)
     add(board, {5, 3});
     CHECK(diamond.countMatches(board, cards) == 2 && diamond.score(board, cards) == 8);
 }
+
+TEST(expansions, registry_and_chaining)
+{
+    auto registry = ExpansionRegistry::createDefault();
+    CHECK(registry.contains("standard") && registry.contains("chronicles"));
+    CHECK(registry.ids().size() == 2);
+    THROWS(std::invalid_argument, registry.registerExpansion({" ", "Missing", {}, {}}));
+    THROWS(std::invalid_argument, registry.registerExpansion({"extra", "", {}, {}}));
+    THROWS(std::invalid_argument, registry.registerExpansion({" STANDARD ", "Duplicate", {}, {}}));
+    THROWS(std::invalid_argument, registry.buildCardFactory({"missing"}));
+    THROWS(std::invalid_argument, registry.buildObjectiveFactory({"missing"}));
+
+    struct ExtraCards final : CardFactoryDecorator {
+        using CardFactoryDecorator::CardFactoryDecorator;
+        CardCatalog createCatalog() const override
+        {
+            auto cards = inner().createCatalog();
+            CHECK(cards.size() == 94);
+            cards.add(std::make_unique<ResourceCard>(209, "Extra", Kingdom::Plant, Face{}, Face{{}, {Symbol::Plant}}));
+            return cards;
+        }
+    };
+    struct ExtraObjectives final : ObjectiveFactoryDecorator {
+        using ObjectiveFactoryDecorator::ObjectiveFactoryDecorator;
+        ObjectiveCatalog createCatalog() const override
+        {
+            auto objectives = inner().createCatalog();
+            CHECK(objectives.size() == 20);
+            objectives.add(std::make_unique<DiamondObjective>(305, Kingdom::Plant));
+            return objectives;
+        }
+    };
+    registry.registerExpansion({" Extra ", " Extra ",
+        [](auto base) { return std::make_unique<ExtraCards>(std::move(base)); },
+        [](auto base) { return std::make_unique<ExtraObjectives>(std::move(base)); }});
+    CHECK(registry.at("extra").name == "Extra");
+    CHECK(registry.buildCardFactory({"chronicles", "extra"})->createCatalog().size() == 95);
+    CHECK(registry.buildObjectiveFactory({"chronicles", "extra"})->createCatalog().size() == 21);
+}

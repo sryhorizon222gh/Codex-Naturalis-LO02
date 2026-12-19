@@ -5,6 +5,19 @@
 #include <stdexcept>
 
 namespace codex::session {
+
+bool isValidAiSeatType(std::string_view type)
+{
+    return type == "random" || type == "greedy" || type == "heuristic";
+}
+
+static void validateAiSeats(const MatchConfig& config, std::size_t count)
+{
+    for (const auto& [seat, type] : config.aiSeats)
+        if (count <= 1 || seat >= count || !isValidAiSeatType(type))
+            throw std::invalid_argument("Invalid AI seat.");
+}
+
 namespace {
 using View = std::string_view;
 
@@ -224,6 +237,8 @@ std::string serializeRecord(const MatchRecord& record)
     result += "\ncommitted_cursor=" + std::to_string(record.committedCursor) + "\n";
     for (const auto& player : record.players)
         result += std::string("player=") + toString(player.color) + "|" + escape(player.name) + "\n";
+    for (const auto& [seat, kind] : record.config.aiSeats)
+        result += "ai_seat=" + std::to_string(seat) + "|" + kind + "\n";
     for (const auto& action : record.actions) {
         if (!action) throw std::invalid_argument("Missing action.");
         result += "action=" + action->serialize() + "\n";
@@ -243,7 +258,10 @@ RecordParseResult deserializeRecord(View text)
             if (line.find('=') == line.npos) return {{}, "Missing '='."};
             auto key = take(line, '=');
             if (key == "player") record.players.push_back(parsePlayer(line));
-            else if (key == "action") record.actions.push_back(parseAction(line));
+            else if (key == "ai_seat") {
+                const auto seat = number<std::size_t>(take(line, '|'));
+                if (!record.config.aiSeats.emplace(seat, line).second) return {{}, "Duplicate AI seat."};
+            } else if (key == "action") record.actions.push_back(parseAction(line));
             else if (!fields.emplace(key, line).second) return {{}, "Duplicate field."};
         }
         auto field = [&](View key) {
@@ -278,6 +296,7 @@ RecordParseResult deserializeRecord(View text)
         record.committedCursor = number<std::size_t>(field("committed_cursor"));
         if (!fields.empty()) return {{}, "Unknown field."};
         if (record.players.empty() || record.players.size() > 4) return {{}, "Invalid player count."};
+        validateAiSeats(record.config, record.players.size());
         if (record.players.size() == 1 && !record.config.undoAllowed) return {{}, soloError};
         if (record.cursor > record.actions.size()) return {{}, "Invalid cursor."};
         return {std::move(record), {}};
@@ -289,6 +308,7 @@ RecordParseResult deserializeRecord(View text)
 MatchSession::MatchSession(std::vector<PlayerConfig> players, std::uint32_t seed, MatchConfig config)
     : config_(config), players_(std::move(players)), seed_(seed)
 {
+    validateAiSeats(config_, players_.size());
     if (players_.size() == 1 && !config_.undoAllowed) throw std::invalid_argument(soloError);
     rebuild(0);
     for (std::size_t i = 0; i < players_.size(); ++i)
@@ -411,6 +431,25 @@ bool MatchSession::seek(std::size_t target)
     rebuild(target);
     ++revision_;
     return true;
+}
+
+void MatchSession::sync(SessionObserver& observer, bool fresh, bool loaded)
+{
+    if (fresh) {
+        observer.onMatchStarted(*game_);
+        observerRevision_ = revision_;
+        return;
+    }
+    if (loaded || observerRevision_ != revision_) {
+        const bool branch = !loaded && hasPendingBranch();
+        observer.onSessionResynced(*game_, branch ? branchEventStart_ : committedEvents_, loaded, branch);
+        observerRevision_ = revision_;
+        if (branch) clearPendingBranch();
+    }
+    if (hasUncommittedActions()) {
+        observer.onActionsCommitted(*game_);
+        markCommitted();
+    }
 }
 
 void MatchSession::markCommitted()
