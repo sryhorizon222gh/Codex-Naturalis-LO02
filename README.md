@@ -1,4 +1,4 @@
-# Codex Naturalis v3.0
+# Codex Naturalis v3.0.1
 
 An LO02 console project for one player against Tybor or 2–4 players sharing a keyboard.
 The game uses C++17 and the standard library with no third-party dependencies.
@@ -70,4 +70,4 @@ python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
 The Python helper validates the source tree and stages files in a new or empty directory
-(default `Projet/Codex-Naturalis-V3.0`). It does not create the ZIP archive.
+(default `Projet/Codex-Naturalis-V3.0.1`). It does not create the ZIP archive.

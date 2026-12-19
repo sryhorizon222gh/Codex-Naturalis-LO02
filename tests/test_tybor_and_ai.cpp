@@ -69,6 +69,7 @@ namespace {
 struct StubRivalStrategy final : RivalStrategy {
     bool prepared = false;
     int turns = 0;
+    int points = 0;
     mutable int reads = 0;
     mutable bool compared = false;
     ResourceBag bag;
@@ -83,7 +84,7 @@ struct StubRivalStrategy final : RivalStrategy {
         ++turns;
         return {};
     }
-    int score() const override { ++reads; return 0; }
+    int score() const override { ++reads; return points; }
     int startingScore() const override { return 0; }
     const ResourceBag& resources() const override { return bag; }
     const std::vector<int>& draftedCards() const override { return ids; }
@@ -122,7 +123,16 @@ TEST(tybor_ai, custom_rival)
     setup(g);
     finish(g);
     CHECK(observer->turns == g.round() && observer->reads > 0 && observer->compared);
-    CHECK(g.result()->winners == std::vector<std::size_t>{0});
+    CHECK(g.result()->decidedByTieBreaker && g.result()->winners == std::vector<std::size_t>{0});
+
+    auto stronger = std::make_unique<StubRivalStrategy>();
+    stronger->points = 5;
+    auto* strongObs = stronger.get();
+    auto g2 = solo(std::move(stronger));
+    setup(g2);
+    finish(g2);
+    CHECK(!strongObs->compared && !g2.result()->decidedByTieBreaker);
+    CHECK(g2.result()->winners == std::vector<std::size_t>{1});
 }
 
 TEST(tybor_ai, solo_outcomes)

@@ -323,9 +323,9 @@ void Game::finish()
         PlayerResult row{player.name(), player.color(), player.immediateScore(), {}, false};
         const auto addObjective = [&](ObjectiveId id, bool isPublic) {
             const auto& objective = objectives_.at(id);
-            const int matches = objective.countMatches(player.board(), catalog_);
-            row.objectives.push_back({id, objective.name(), matches,
-                                      matches * objective.pointsPerMatch(), isPublic});
+            const int points = objective.score(player.board(), catalog_);
+            row.objectives.push_back({id, objective.name(), points / objective.pointsPerMatch(),
+                                      points, isPublic});
         };
         for (auto id : publicObjectives_) addObjective(id, true);
         addObjective(player.secretObjective().value(), false);
@@ -336,7 +336,9 @@ void Game::finish()
         const int human = final.rows.front().total();
         const int opponent = final.rows.back().total();
         final.decidedByTieBreaker = human == opponent;
-        final.winners = {rival_->winsTie(human, opponent) ? 1U : 0U};
+        const bool rivalWins = opponent > human ||
+                               (opponent == human && rival_->winsTie(human, opponent));
+        final.winners = {rivalWins ? 1U : 0U};
     } else {
         const auto& rows = final.rows;
         const auto best = std::max_element(rows.begin(), rows.end(), [](const auto& a, const auto& b) {

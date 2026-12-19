@@ -41,6 +41,9 @@ TEST(console, menu_and_difficulty)
 {
     EXPECT_TEXT(run("invalid\nhelp\nstyle   ascii\nstyle unicode\nstyle color\nq\n"),
                 "Enter a player count", "List legal spots", "Style: ascii", "Style: unicode", "Style: color");
+    for (auto command : {"/cancel", "/quit", "menu"})
+        EXPECT_TEXT(run(std::string("1\n") + command + "\nq\n"), "Tybor difficulty [easy/standard/hard]", "Players [1-4]");
+    CHECK(run("1\nbogus\nq\n").find("Invalid difficulty.") != std::string::npos);
     for (auto [input, label] : std::map<std::string,std::string>{
              {"1\n\n", "Standard"}, {"1\nEASY\n", "Easy"}, {"Hard\n", "Hard"},
              {"standard\n", "Standard"}, {"tybor\nHard\n", "Hard"}, {"TYBOR\n\n", "Standard"}})

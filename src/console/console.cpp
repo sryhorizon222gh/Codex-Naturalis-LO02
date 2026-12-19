@@ -537,7 +537,7 @@ void Console::play(Game& game)
 
 void Console::menu(std::uint32_t& seed, RuleConfig rules)
 {
-    out << "\nCodex Naturalis v3.0\n1 vs Tybor (easy/standard/hard) | 2-4 local players | style color|unicode|ascii\n";
+    out << "\nCodex Naturalis v3.0.1\n1 vs Tybor (easy/standard/hard) | 2-4 local players | style color|unicode|ascii\n";
     const auto line = lower(read("Players [1-4] (help/q) > "));
     if (line == "q" || line == "quit") throw Navigation::Quit;
     if (line == "menu" || common(line)) return;
@@ -550,9 +550,11 @@ void Console::menu(std::uint32_t& seed, RuleConfig rules)
     }
     if (*count == 1) {
         while (!level) {
-            const auto choice = lower(read("Tybor difficulty [easy/standard/hard] (default: standard) > "));
+            const auto choice = lower(read("Tybor difficulty [easy/standard/hard] (default: standard, /cancel) > "));
+            if (choice == "/cancel" || choice == "/quit" || choice == "menu") throw Navigation::Menu;
+            if (choice == "q" || choice == "quit") throw Navigation::Quit;
             level = difficulty(choice.empty() ? "standard" : choice);
-            if (!level) out << "Invalid difficulty. Choose easy, standard or hard.\n";
+            if (!level) out << "Invalid difficulty. Choose easy, standard, hard, or /cancel.\n";
         }
         rules.rivalDifficulty = *level;
     }
