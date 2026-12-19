@@ -19,6 +19,7 @@ TEST(expansions, catalogs)
     auto cards = makeCardFactory(ExpansionId::Chronicles)->createCatalog();
     auto objectives = makeObjectiveFactory(ExpansionId::Chronicles)->createCatalog();
     CHECK(cards.size() == 94 && objectives.size() == 20);
+    CHECK(catalogFingerprintHex(cards, objectives) == "701d55c59c7273f2");
     CHECK(cards.ids(CardCategory::Starter).size() == 6);
     CHECK(cards.ids(CardCategory::Resource).size() == 44);
     CHECK(cards.ids(CardCategory::Gold).size() == 44);
@@ -48,6 +49,7 @@ TEST(expansions, sets)
     bag.add(S::Plant, 5);
     CHECK(bonus.clone()->evaluate({0, &bag}) == 6);
     CHECK(bonus.printedPoints() == 3 && bonus.describe() == "3 per pair");
+    CHECK(bonus.badge() == "3S" && bonus.clone()->badge() == "3S");
 
     auto cards = makeCardFactory(ExpansionId::Chronicles)->createCatalog();
     Face rich{{}, {S::Plant, S::Plant, S::Animal, S::Animal, S::Insect, S::Insect,

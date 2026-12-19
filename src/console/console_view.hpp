@@ -9,7 +9,45 @@
 
 namespace codex::console_detail {
 
+inline constexpr const char* kHowTo = R"(HOW TO PLAY
+Choose a starter side, then pick one of two secret goals.
+Each turn, play one card and draw one if prompted.
+
+WINNING
+Reach the target (default 20 immediate points) or empty both draw piles
+to trigger the end. Finish this round, then play one more full round.
+Add points from two public goals and one secret goal to your immediate
+points. Highest total wins. Multiplayer ties go to the most goal points,
+then to a shared win if still tied.
+
+PLACEMENT
+Cover at least one corner diagonally. Every old corner you touch must
+be open. You can cover a dot (.) or a symbol, never an x.
+Covered symbols stop counting. Center symbols stay.
+Resource and gold backs need no resources. They give one permanent
+kingdom symbol and four open corners for future moves.
+
+GOLD
+Check needs before placing. This does not spend resources.
+Score once after placing. 2C gives 2 points per corner covered.
+1Q, 1K or 1M gives 1 point per matching symbol visible then.
+
+SOLO
+Tybor takes up to one card from A (1/4), then B (2/5).
+If he meets the gold requirements, he scores only the printed points.
+Otherwise he keeps a 5-point gold or a public-goal match as a resource.
+Failing that, he takes the resource card, or gold if alone in the column.
+He has no board, earns no goal points and wins ties.
+
+EXAMPLE (with card #8 in hand and a legal front placement)
+l 8 f    Preview front positions
+p #1     Play at the first listed position
+3        Draw from the resource deck if available
+progress Check goal progress on your next turn
+)";
+
 inline constexpr const char* kHelp =
+    "howto          Learn the rules and see an example turn\n"
     "1 vs Tybor (easy/standard/hard) or 2-4 local players. Choose a name and pawn color.\n"
     "Choose Starter front (f) or back (b), then secret objective 1 or 2.\n"
     "l ID f|b       List legal spots for a hand card by ID\n"
@@ -87,8 +125,8 @@ const char* separator();
 inline const char* phaseName(Phase phase)
 {
     switch (phase) {
-    case Phase::SetupStarter: return "SetupStarter";
-    case Phase::SetupObjective: return "SetupObjective";
+    case Phase::SetupStarter: return "Setup starter";
+    case Phase::SetupObjective: return "Setup objective";
     case Phase::Place: return "Place";
     case Phase::Draw: return "Draw";
     case Phase::Rival: return "Rival";

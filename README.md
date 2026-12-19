@@ -1,9 +1,27 @@
-# Codex Naturalis v3.4.1
+# Codex Naturalis v3.5.0
 
 An LO02 console project for one player against Tybor or 2–4 local/AI players sharing a keyboard.
 The game uses C++17 and the standard library with no third-party dependencies.
 Only the executable probes the terminal for optional UTF-8 and color support.
 The Qt GUI, LAN implementation and assets are archived under Git tag `v2.0`.
+
+## First minute in v3.5.0
+
+Type `howto` for the rules and an example turn, `help` for commands or
+`rules` at the main menu for settings. To try a repeatable solo opening,
+run `codex_naturalis --style ascii --seed 1 --no-save` from your build
+directory (prefix the executable with `./` on macOS or Linux).
+
+1. Enter `easy`, then `A` for your name. Press Enter for the default color.
+2. Choose `b` for the starter and `1` for your secret goal.
+3. Type `hint`. The first move earns 1 point. Its rating of 5.2 ranks the move.
+4. Try `l 74 f`. You need two more Insect symbols. Try `l 74 b` for four legal spots.
+5. Enter `p #2`. The back covers a Fungi symbol and adds a permanent Insect.
+6. Draw with `3`. Watch Tybor take one card from each column, then type `progress`.
+
+On the board, brackets mark card color. Only actual symbols count as resources.
+Conditional bonuses score once on placement. In Forest Chronicles, `1S`, `2S`
+and `3S` give the indicated points per complete set shown on the card.
 
 ## Changes in v3.4.1
 
@@ -150,4 +168,4 @@ python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
 The Python helper validates the source tree and stages files in a new or empty directory
-(default `Projet/Codex-Naturalis-V3.4.1`). It does not create the ZIP archive.
+(default `Projet/Codex-Naturalis-V3.5.0`). It does not create the ZIP archive.

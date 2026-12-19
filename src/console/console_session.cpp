@@ -351,12 +351,15 @@ void Console::showMatchRules(const MatchSession& match, bool loaded)
 {
     const auto& game = match.game();
     showRules(out, match.config().rules, displayName(match.config().expansion));
+    if (!loaded) out << "New here? Type howto for rules or help for commands.\n";
     if (const auto* rival = game.rival()) {
         out << rival->name() << " difficulty: " << rival->difficultyLabel();
-        if (!loaded)
+        if (!loaded) {
             out << " | starting resources: " << rival->startingResourceCount()
                 << " | starting score: +" << rival->startingScore() << '\n';
-        else
+            out << "Tybor checks A (1/4), then B (2/5). He scores playable gold or collects resources.\n"
+                   "He has no board or goal points and wins ties. Type howto for details.\n";
+        } else
             out << " | drafted cards: " << rival->draftedCards().size()
                 << " | score: " << rival->score() << '\n';
     } else out << "Undo/redo: " << (match.undoAllowed() ? "enabled" : "disabled") << '\n';

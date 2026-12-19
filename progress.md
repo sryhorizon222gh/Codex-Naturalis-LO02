@@ -1,6 +1,52 @@
 # Codex Naturalis development history
 
-## v3.4.1 — Local candidate
+## v3.5.0
+
+Changes since v3.4.1 (`efe6d69`).
+
+### Console
+
+- Added `howto` at the main menu and during setup, placement and drawing.
+  The guide includes a sample turn. Opening it preserves numbered placement
+  previews. New solo games also explain how Tybor drafts cards and wins ties.
+- When a gold card lacks resources, the preview lists the missing symbols
+  and suggests the command to try its back. The README walks through this
+  sequence with seed 1.
+- Explained visible symbol groups and how cards can count toward different
+  pattern goals. The legend distinguishes card color from resources and
+  explains when conditional bonuses score. Forest Chronicles cards now show
+  `1S`, `2S` or `3S` for points per complete set.
+- Ordinary placement and draw hints use `rating` for AI estimates. Final-round
+  hints retain the actual placement gain and Tybor's predicted score range.
+
+### Compatibility
+
+Core rules, AI decisions, shuffle order, catalog data and v2 serialization
+are unchanged. Regression tests pin both catalog fingerprints to their
+v3.4.1 values, `77a6167250ad6746` for Standard and `701d55c59c7273f2` for
+Forest Chronicles. One v2 save per catalog from v3.4.1 remained byte-for-byte
+identical after loading, undoing, redoing and saving again.
+
+### Validation
+
+All 14 CTest groups passed in each configuration.
+
+| Build | Tests passed |
+| --- | ---: |
+| Release with extended tests | 130/130 |
+| Debug with ASan and UBSan, full LTO | 129/129 |
+| Debug from a clean course export | 129/129 |
+
+The extended run validated 1,000 matches, 500 per catalog. The export check
+found 79 files and no forbidden binaries. The exported executable displayed
+v3.5.0 and opened `howto`. Clang static analysis reported no diagnostics
+across seven translation units.
+
+Validation used Apple Clang 16 on macOS. The sanitizer build kept all checks
+enabled. The earlier non-LTO linker issue was not retested. Windows and Linux
+were not tested for this release.
+
+## v3.4.1
 
 Changes since v3.4.0 (`cc9d3cf`).
 

@@ -95,7 +95,7 @@ TEST(console, commands)
     const auto placed = "Placed " + g.catalog().at(hand[0]).name();
     for (auto command : {"p #1", "p 1"}) {
         auto text = run(opening + "l " + gold + " f\nl " + id + " b\n" + command + "\n0\n1\n");
-        EXPECT_TEXT(text, "Gold cost unmet. Missing |", "[1] (", "+0 pts, covers 1", placed,
+        EXPECT_TEXT(text, "Gold requirements not met. Missing |", "[1] (", "+0 pts, covers 1", placed,
                     "Market\n", "Draw [1-6]", "Choose a market source", "Market\n", "Draw [1-6]",
                     "You drew #" + std::to_string(g.market().visible(DrawSource::ResourceA).value()));
     }
@@ -280,7 +280,7 @@ TEST(console, kingdom_tag)
     auto cards = StandardCardFactory{}.createCatalog();
     display::showBoard2D(out, cards, {{{0, 0}, 1, front}}, {}, display::Style::Ascii);
     display::showLegend(out, display::Style::Color);
-    EXPECT_TEXT(out.str(), "[F]", "P=Plant(grn)", "[X]=front kingdom");
+    EXPECT_TEXT(out.str(), "[F]", "P=Plant(grn)", "[X]=card color only (not a resource)");
 }
 
 TEST(console, live_goals_hint_and_ai_seats)
@@ -436,5 +436,41 @@ TEST(console, conditional_badges)
             display::showBoard2D(out, cards, {{{0,0}, id, front}}, {}, style);
             CHECK(out.str().find(badge) != std::string::npos);
         }
+    }
+}
+
+TEST(console, howto_and_ratings)
+{
+    const auto text = run("howto\neasy\nA\n\nhowto\nb\nhowto\n1\nundo\n1\nhint\nl 74 f\nl 74 b\n"
+                          "howto\np #2\nhowto\nhint\n3\nprogress\n", 1);
+    EXPECT_TEXT(text, "howto/help", "HOW TO PLAY", "default 20", "never an x",
+                "does not spend", "wins ties", "p #1", "New here?", "Tybor checks",
+                "choose starter side [f/b] (hint/howto/help/menu/q)", "HOW TO PLAY",
+                "Choose secret objective [1/2] (hint/howto/help/menu/q)", "HOW TO PLAY",
+                "Restored (Round 1, Setup objective)",
+                "Earn 2 points for every group of 2 Inkwell",
+                "Three Objects | Earn 3 points for every set you can see (One Quill, one Inkwell and one Manuscript).",
+                "Both sides count by color",
+                "Score once at placement", "S=per set",
+                "howto/help/menu/q)", "Placement Hints", "rating ",
+                "Rating ranks suggestions. Only +N pts are earned immediately.",
+                "Missing | 2 Insect", "Try l 74 b", "[2] (1, -1)",
+                "HOW TO PLAY", "Placed Insect Gold 74 | +0 pts",
+                "howto/help/menu/q)", "HOW TO PLAY",
+                "Draw Hints", "rating ",
+                "Rating ranks suggestions. Drawing does not score immediate points.",
+                "Round 2", "Projected total");
+    CHECK(text.find("SetupObjective") == text.npos);
+    CHECK(run("help\n").find("HOW TO PLAY") == text.npos);
+    CHECK(run("2\nA\n\nB\n\nn\n").find("Tybor checks") == text.npos);
+}
+
+TEST(console, chronicles_board_badges)
+{
+    auto cards = expansions::makeCardFactory(expansions::ExpansionId::Chronicles)->createCatalog();
+    for (auto [id, badge] : std::map<int, std::string>{{205, "1S"}, {206, "1S"}, {207, "2S"}, {208, "3S"}}) {
+        std::ostringstream out;
+        display::showBoard2D(out, cards, {{{}, id, CardSide::Front}}, {}, display::Style::Ascii);
+        CHECK(out.str().find(badge) != std::string::npos);
     }
 }

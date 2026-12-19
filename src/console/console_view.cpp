@@ -58,9 +58,22 @@ void showScores(std::ostream& out, const Game& game, bool boards)
 
 void showObjective(std::ostream& out, const Objective& objective)
 {
+    if (dynamic_cast<const SymbolCountObjective*>(&objective)) {
+        out << '#' << objective.id() << " Earn " << objective.pointsPerMatch()
+            << " points for every group of " << objective.name() << " symbols you can see.\n";
+        return;
+    }
+    if (dynamic_cast<const ObjectSetObjective*>(&objective)) {
+        out << '#' << objective.id() << ' ' << objective.name() << " | Earn " << objective.pointsPerMatch()
+            << " points for every set you can see (" << objective.description() << ").\n";
+        return;
+    }
     out << '#' << objective.id() << ' ' << objective.name() << " | " << objective.pointsPerMatch()
         << " pts/match | " << objective.description() << '\n';
-    display::showPattern(out, objective.pattern());
+    if (!objective.pattern().empty()) {
+        display::showPattern(out, objective.pattern());
+        out << "    Both sides count by color. Use each card once per goal.\n";
+    }
 }
 
 void showPublic(std::ostream& out, const Game& game)
@@ -208,7 +221,7 @@ void showHint(std::ostream& out, const Game& game)
             hints << "  [" << i + 1 << "] p " << m.card << (m.side == CardSide::Front ? " f " : " b ")
                   << m.where.x << ' ' << m.where.y << " | +" << m.immediatePoints << " pts, obj "
                   << std::showpos << m.objectiveDelta << ", res " << m.resourceDelta
-                  << std::noshowpos << (game.stage() == RoundStage::Final ? ", final gain " : ", score ") << m.score << '\n';
+                  << std::noshowpos << (game.stage() == RoundStage::Final ? ", final gain " : ", rating ") << m.score << '\n';
         }
     } else if (game.phase() == Phase::Draw) {
         const auto moves = ai::MoveAnalyzer::analyzeDraws(view);
@@ -224,9 +237,15 @@ void showHint(std::ostream& out, const Game& game)
                 if (m.tybor->high != m.tybor->low) hints << " to " << m.tybor->high;
                 if (m.tybor->guaranteedWin) hints << " | guaranteed win";
             } else if (game.stage() == RoundStage::Final) hints << " | no further placement";
-            else hints << " | score " << m.score;
+            else hints << " | rating " << m.score;
             hints << '\n';
         }
+    }
+    if (game.stage() != RoundStage::Final) {
+        if (game.phase() == Phase::Place)
+            hints << "Rating ranks suggestions. Only +N pts are earned immediately.\n";
+        else if (game.phase() == Phase::Draw)
+            hints << "Rating ranks suggestions. Drawing does not score immediate points.\n";
     }
     out << hints.str();
 }
@@ -304,12 +323,12 @@ Preview listSpots(std::ostream& out, const Game& game, CardId id, CardSide side)
         const auto& cost = game.catalog().at(id).cost(side);
         const auto visible = board.visibleCounts(game.catalog());
         if (!visible.contains(cost)) {
-            out << "Gold cost unmet. Missing";
+            out << "Gold requirements not met. Missing";
             for (auto [symbol, count] : cost) {
                 const int missing = count - visible.count(symbol);
                 if (missing > 0) out << " | " << missing << ' ' << toString(symbol);
             }
-            out << '\n';
+            out << "\nTry l " << id << " b to preview the back.\n";
         } else {
             out << "No open diagonal corner within the map limit.\n";
         }

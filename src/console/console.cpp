@@ -55,6 +55,8 @@ bool Console::common(const std::string& line)
         if (display::setStyleByName(name))
             out << "Style: " << display::styleName(display::currentStyle()) << '\n';
         else out << "Use style color, style unicode or style ascii.\n";
+    } else if (line == "howto") {
+        out << kHowTo;
     } else if (line == "help" || line == "?") {
         out << kHelp;
     } else if (line == "menu" || line == "q" || line == "quit") {
@@ -83,8 +85,8 @@ void Console::setup(MatchSession& match)
     const bool starter = game.phase() == Phase::SetupStarter;
     showSetup(out, game);
     for (;;) {
-        const auto line = lower(read(starter ? label(game.activePlayer()) + " - choose starter side [f/b] (hint/help/menu/q) > "
-                                             : "Choose secret objective [1/2] (hint/help/menu/q) > "));
+        const auto line = lower(read(starter ? label(game.activePlayer()) + " - choose starter side [f/b] (hint/howto/help/menu/q) > "
+                                             : "Choose secret objective [1/2] (hint/howto/help/menu/q) > "));
         if (common(line)) continue;
         const auto result = sessionCommand(line, &match);
         if (result == CommandResult::Stay) continue;
@@ -135,7 +137,7 @@ bool Console::place(MatchSession& match)
     Preview cache;
     const int limit = Board::kBoardLimit;
     for (;;) {
-        const auto line = lower(read("Place (l/p/rest/hint/progress/boards/show/undo/redo/save/help/menu/q) > "));
+        const auto line = lower(read("Place (l/p/rest/hint/progress/boards/show/undo/redo/save/howto/help/menu/q) > "));
         if (common(line)) continue;
         const auto result = sessionCommand(line, &match);
         if (result == CommandResult::Stay) continue;
@@ -213,7 +215,7 @@ bool Console::draw(MatchSession& match, bool restored)
     }
     for (;;) {
         showMarket(out, game);
-        const auto line = lower(read("Draw [1-6] (hint/hand/progress/boards/show/undo/redo/save/help/menu/q) > "));
+        const auto line = lower(read("Draw [1-6] (hint/hand/progress/boards/show/undo/redo/save/howto/help/menu/q) > "));
         if (common(line)) continue;
         const auto result = sessionCommand(line, &match);
         if (result == CommandResult::Stay) continue;
@@ -361,9 +363,9 @@ void Console::play(MatchSession match, bool loaded)
 
 void Console::menu(std::uint32_t& seed)
 {
-    out << "\nCodex Naturalis v3.4.1\n1 vs Tybor (easy/standard/hard) | 2-4 local/AI players | rules | load | saves | delete <name> | replay | style | ach\n";
+    out << "\nCodex Naturalis v3.5.0\n1 vs Tybor (easy/standard/hard) | 2-4 local/AI players | rules | load | saves | delete <name> | replay | style | ach\n";
     showRules(out, defaults_.rules, toString(defaults_.expansion));
-    const auto line = lower(read("Players [1-4] (help/q) > "));
+    const auto line = lower(read("Players [1-4] (howto/help/q) > "));
     if (line == "q" || line == "quit") throw Navigation::Quit;
     if (line == "menu" || common(line)) return;
     if (sessionCommand(line, nullptr) != CommandResult::Unknown) return;

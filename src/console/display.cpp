@@ -316,7 +316,9 @@ void showLegend(std::ostream& output, Style style)
         ? "P=Plant(grn) A=Animal(cyn) F=Fungi(red) I=Insect(mag)"
         : "P=Plant A=Animal F=Fungi I=Insect")
            << " | Q=Quill K=Inkwell M=Manuscript"
-           << " | .=empty x=hidden | " << (style == Style::Ascii ? "==Gold" : "═Gold") << " | [X]=front kingdom | 2C=per covered corner, 1Q/K/M=per visible symbol" << '\n';
+           << " | .=empty x=hidden | " << (style == Style::Ascii ? "==Gold" : "═Gold");
+    output << "\n  [X]=card color only (not a resource) | B=back | SF/SB=starter front/back"
+              "\n  Score once at placement: 2C=per corner covered, 1Q/K/M=per visible symbol, S=per set\n";
 }
 
 }  // namespace codex::display

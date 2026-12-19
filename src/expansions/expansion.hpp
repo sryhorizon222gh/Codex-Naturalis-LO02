@@ -44,6 +44,7 @@ class SymbolSetBonus final : public BonusStrategy {
 public:
     SymbolSetBonus(int pointsPerSet, std::string label, std::vector<Symbol> symbols);
     int evaluate(const PlacementContext&) const override;
+    std::string badge() const override { return std::to_string(pointsPerSet_) + "S"; }
     int printedPoints() const override { return pointsPerSet_; }
     std::string describe() const override { return std::to_string(pointsPerSet_) + " per " + label_; }
     std::unique_ptr<BonusStrategy> clone() const override { return std::make_unique<SymbolSetBonus>(*this); }
