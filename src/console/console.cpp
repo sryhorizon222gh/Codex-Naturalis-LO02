@@ -306,7 +306,7 @@ void Console::play(MatchSession match, bool loaded)
 
 void Console::menu(std::uint32_t& seed)
 {
-    out << "\nCodex Naturalis v3.2.1\n1 vs Tybor (easy/standard/hard) | 2-4 local players | rules | load | saves | delete <name> | replay | style | ach\n";
+    out << "\nCodex Naturalis v3.3\n1 vs Tybor (easy/standard/hard) | 2-4 local/AI players | rules | load | saves | delete <name> | replay | style | ach\n";
     showRules(out, defaults_.rules, toString(defaults_.expansion));
     const auto line = lower(read("Players [1-4] (help/q) > "));
     if (line == "q" || line == "quit") throw Navigation::Quit;

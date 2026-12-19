@@ -1,6 +1,6 @@
-# Codex Naturalis v3.2.1
+# Codex Naturalis v3.3
 
-An LO02 console project for one player against Tybor or 2–4 players sharing a keyboard.
+An LO02 console project for one player against Tybor or 2–4 local/AI players sharing a keyboard.
 The game uses C++17 and the standard library with no third-party dependencies.
 Only the executable probes the terminal for optional UTF-8 and color support.
 The Qt GUI, LAN implementation and assets are archived under Git tag `v2.0`.
@@ -16,8 +16,9 @@ cmake --build /tmp/codex-build
 ctest --test-dir /tmp/codex-build --output-on-failure
 ```
 
-With `BUILD_TESTING` enabled, CTest runs 11 groups (`cards`, `board`, `objectives`, `market`,
-`game_flow`, `tybor_ai`, `console`, `achievements`, `expansions`, `session`, `saves`). Run `codex_tests` with one group name or no arguments for all 11.
+With `BUILD_TESTING` enabled, CTest runs 14 groups (`cards`, `board`, `objectives`, `market`,
+`game_flow`, `tybor_ai`, `console`, `achievements`, `expansions`, `session`, `saves`,
+`builder_validator`, `ai_controllers`, `stress_fuzz`). Run `codex_tests` with one group name or no arguments for all 14.
 
 - `--help` or `-h` prints usage. Options can appear in any order.
 - `--profile PATH` selects an achievement file. `--no-save` takes precedence and keeps
@@ -28,6 +29,7 @@ With `BUILD_TESTING` enabled, CTest runs 11 groups (`cards`, `board`, `objective
   - Other systems use `$XDG_DATA_HOME/codex-naturalis` or `~/.local/share/codex-naturalis`.
 - `--saves-dir DIR` selects the match directory (default `saves` beside the profile).
 - `--target-score N`, `--no-final-draw` and `--expansion standard|chronicles` set initial rules.
+- `--benchmark N` runs `N` deterministic rotated-seat 3-player AI matches (`Heuristic`, `Greedy`, `Random`) and prints a summary table.
 - `--seed` accepts 0 through 4294967295. Each new game increments the seed.
 - `--style color|unicode|ascii` overrides terminal detection. Otherwise `TERM=dumb` selects ASCII,
   a nonempty `NO_COLOR` selects plain Unicode, and supported interactive terminals use color.
@@ -35,7 +37,8 @@ With `BUILD_TESTING` enabled, CTest runs 11 groups (`cards`, `board`, `objective
 ## Play
 
 Enter `1` or `tybor` to choose difficulty, use `easy`, `standard` or `hard` directly,
-or enter `2`–`4` for local multiplayer. Choose a name and a pawn color.
+or enter `2`–`4` for local or mixed human/AI multiplayer. Choose a name and a pawn color
+(in 2–4 player setup, enter `ai random|greedy|heuristic [name]` to assign a standard-rules AI seat).
 During name entry, `q` is a valid name and `/cancel` or `/quit` returns to the menu.
 Press Enter at a handoff only when the next player is ready. Terminal scrollback can retain private information.
 
@@ -59,16 +62,22 @@ and the Back has four kingdom corners. The compiled card table needs no external
 | `rest` | End the turn when no placement is legal. |
 | `1`–`6` at the draw prompt | Take a visible card or draw from a deck (`boards`, `hand`, `goals`, `show` also work here). |
 | `ach` or `achievements` | Show progress toward 37 achievements. Hidden entries appear after unlocking. |
-| `boards` / `hand` / `goals` | Show public boards, your hand, or objectives with mini ASCII pattern diagrams. |
+| `boards` / `hand` / `goals` or `progress` | Show public boards, your hand, or live objective progress and projected total with mini ASCII diagrams. |
+| `hint` | Show top 3 recommended placements or draws using `MoveAnalyzer`. |
 | `show` or `redraw` | Refresh your turn. |
 | `style color`, `style unicode`, `style ascii` | Change rendering. |
 | `help` or `?`, `menu`, `q` or `quit` | Show commands, return to the menu or quit. |
 
 ## LO02 design and extensions
 
-- **Expansions** — `src/expansions/` decorates the standard factories for *Forest Chronicles*,
-  adding symbol-set bonuses and diamond objectives.
-- **Sessions** — `src/session/` records commands and a cursor for undo, redo, saves and read-only replay.
+- **Expansions** — `src/expansions/` registers and chains factory decorators via `ExpansionRegistry`
+  for *Forest Chronicles*, adding symbol-set bonuses and diamond objectives.
+- **Sessions** — `src/session/` records commands and a cursor for undo, redo, v2 saves (with catalog
+  version and 64-bit FNV-1a catalog fingerprint validation), optional AI seats, read-only replay,
+  and `SessionObserver` synchronization hooks.
+- **Standard-rules AI** — `src/ai/` separates seat control (`PlayerController`: `RandomAI`, `GreedyAI`,
+  `HeuristicAI`) behind an information-hiding `PlayerView` and shared `MoveAnalyzer`, alongside
+  `GameBuilder` and `GameStateValidator` in `src/core/`.
 - **Achievements** — `src/achievements/` observes `Game::events()` by polling. A Factory Method
   builds the iterable catalog. Each achievement uses a Template Method with Strategy and
   Composite rules. Profile snapshots (Memento) keep serialization independent of the
@@ -94,4 +103,4 @@ python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
 The Python helper validates the source tree and stages files in a new or empty directory
-(default `Projet/Codex-Naturalis-V3.2.1`). It does not create the ZIP archive.
+(default `Projet/Codex-Naturalis-V3.3`). It does not create the ZIP archive.
