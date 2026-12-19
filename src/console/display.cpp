@@ -41,20 +41,6 @@ const char* cardBorderColor(const Card& card)
     }
 }
 
-char symbolGlyph(Symbol s)
-{
-    switch (s) {
-    case Symbol::Plant: return 'P';    // Plant
-    case Symbol::Animal: return 'A';    // Animal
-    case Symbol::Fungi: return 'F';    // Fungi
-    case Symbol::Insect: return 'I';    // Insect
-    case Symbol::Quill: return 'Q';   // Quill
-    case Symbol::Inkwell: return 'K';  // Inkwell
-    case Symbol::Manuscript: return 'M';    // Manuscript
-    }
-    return ' ';
-}
-
 struct Cell {
     std::string glyph = " ";
     const char* color = nullptr;
@@ -140,7 +126,11 @@ void showCardFace(std::ostream& output, const Card& card, CardSide side, std::bi
     if (face.centerSymbols.empty()) output << " none";
     for (auto symbol : face.centerSymbols) output << ' ' << toString(symbol);
     output << ']';
-    if (const auto* bonus = card.bonus(side)) output << " | " << bonus->describe();
+    if (const auto* bonus = card.bonus(side)) {
+        // The canonical description is part of the v2 catalog fingerprint.
+        const auto text = bonus->describe();
+        output << " | " << (text == "1 points" ? "1 point" : text);
+    }
     for (auto [symbol, count] : card.cost(side)) output << " | needs " << count << ' ' << toString(symbol);
 }
 
@@ -258,7 +248,7 @@ void showBoard2D(std::ostream& output, const CardCatalog& catalog,
         std::string badge;
         if (card.category() == CardCategory::Starter) badge = (t.side == CardSide::Front ? "SF" : "SB");
         else if (t.side == CardSide::Back) badge = "B";
-        else if (const auto* bonus = card.bonus(t.side)) badge = std::to_string(bonus->printedPoints());
+        else if (const auto* bonus = card.bonus(t.side)) badge = bonus->badge();
         if (!badge.empty() && badge.size() <= 3) {
             const int sx = gx + (kW - static_cast<int>(badge.size())) / 2;
             for (std::size_t k = 0; k < badge.size(); ++k) {
@@ -326,7 +316,7 @@ void showLegend(std::ostream& output, Style style)
         ? "P=Plant(grn) A=Animal(cyn) F=Fungi(red) I=Insect(mag)"
         : "P=Plant A=Animal F=Fungi I=Insect")
            << " | Q=Quill K=Inkwell M=Manuscript"
-           << " | .=empty x=hidden | " << (style == Style::Ascii ? "==Gold" : "═Gold") << " | [X]=front kingdom" << '\n';
+           << " | .=empty x=hidden | " << (style == Style::Ascii ? "==Gold" : "═Gold") << " | [X]=front kingdom | 2C=per covered corner, 1Q/K/M=per visible symbol" << '\n';
 }
 
 }  // namespace codex::display

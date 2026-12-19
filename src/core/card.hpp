@@ -22,6 +22,7 @@ public:
     virtual int evaluate(const PlacementContext&) const = 0;
     virtual int printedPoints() const = 0;
     virtual std::string describe() const = 0;
+    virtual std::string badge() const { return std::to_string(printedPoints()); }
     virtual std::unique_ptr<BonusStrategy> clone() const = 0;
 };
 
@@ -42,6 +43,7 @@ private:
 
 class CoveredCornerBonus final : public BonusStrategy {
 public:
+    std::string badge() const override { return std::to_string(points_) + "C"; }
     explicit CoveredCornerBonus(int points) : points_(points) {}
     int evaluate(const PlacementContext&) const override;
     int printedPoints() const override { return points_; }
@@ -57,6 +59,7 @@ private:
 
 class VisibleSymbolBonus final : public BonusStrategy {
 public:
+    std::string badge() const override { return std::to_string(points_) + symbolGlyph(symbol_); }
     explicit VisibleSymbolBonus(int points, Symbol symbol) : points_(points), symbol_(symbol) {}
     int evaluate(const PlacementContext&) const override;
     int printedPoints() const override { return points_; }

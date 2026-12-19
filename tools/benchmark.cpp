@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <iostream>
+#include <string_view>
 
 using namespace codex;
 using namespace codex::ai;
@@ -18,8 +19,33 @@ void measure(const char* label, int iterations, F run)
     std::cout << label << " us/op " << us.count() / iterations << " checksum " << checksum << '\n';
 }
 
-int main()
+void measureTybor(RivalDifficulty difficulty, unsigned firstSeed)
 {
+    constexpr int games = 500;
+    int wins = 0;
+    MatchConfig config;
+    config.rules.rivalDifficulty = difficulty;
+    std::cout << "Tybor " << toString(difficulty) << " first seed " << firstSeed << ' ';
+    measure("match", games, [&](int i) {
+        MatchSession match({{"Tester", PawnColor::Blue}}, firstSeed + i, config);
+        std::vector<std::unique_ptr<PlayerController>> bots;
+        bots.push_back(makeAI(AIType::Heuristic));
+        const auto steps = runAutomatedMatch(match, bots);
+        wins += match.game().result()->winners.front() == 0;
+        return steps;
+    });
+    std::cout << "Heuristic wins " << wins << '/' << games << '\n';
+}
+
+int main(int argc, char** argv)
+{
+    if (argc == 2 && std::string_view(argv[1]) == "--tybor") {
+        measureTybor(RivalDifficulty::Standard, 0);
+        for (auto level : {RivalDifficulty::Easy, RivalDifficulty::Standard, RivalDifficulty::Hard})
+            measureTybor(level, 10000);
+        return 0;
+    }
+    if (argc != 1) return 2;
     std::vector<PlayerConfig> players{{"A", PawnColor::Red}, {"B", PawnColor::Blue}, {"C", PawnColor::Green}};
     MatchSession fixed(players, 157);
     std::vector<std::unique_ptr<PlayerController>> bots;

@@ -44,6 +44,15 @@ std::optional<CardId> takeTop(std::vector<CardId>& deck)
 
 }  // namespace
 
+Market Market::displayOnly(const Display& slots)
+{
+    Market result;
+    for (std::size_t row = 0; row < result.rows_.size(); ++row)
+        for (std::size_t i = 0; i < result.rows_[row].slots.size(); ++i)
+            result.rows_[row].slots[i] = slots[row * 3 + i];
+    return result;
+}
+
 void Market::validate(const CardCatalog& catalog, const DeckOrder& decks)
 {
     std::set<CardId> seen;

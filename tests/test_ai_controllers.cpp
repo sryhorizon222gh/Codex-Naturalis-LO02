@@ -320,3 +320,95 @@ TEST(ai_controllers, selection_and_horizon)
     }
     CHECK(stages.size() == 3);
 }
+
+TEST(ai_controllers, final_draw_protects_public_win)
+{
+    for (unsigned seed : {34, 86, 242, 285, 291, 387, 428, 458, 480, 489}) {
+        MatchSession match(test::players(1), seed);
+        std::vector<std::unique_ptr<PlayerController>> bots;
+        bots.push_back(makeAI(AIType::Heuristic));
+        const auto& game = match.game();
+        while (game.stage() != RoundStage::Final || game.phase() != Phase::Draw)
+            CHECK(stepAutomatedMatch(match, bots));
+        const auto saved = serializeRecord(match.toRecord());
+        const auto moves = MoveAnalyzer::analyzeDraws(PlayerView(game, 0));
+        CHECK(!moves.empty() && serializeRecord(match.toRecord()) == saved);
+        CHECK(moves.front().source == DrawSource::ResourceDeck || moves.front().source == DrawSource::GoldDeck);
+        runAutomatedMatch(match, bots);
+        CHECK(game.result()->winners.front() == 0);
+    }
+}
+
+TEST(ai_controllers, final_multiplayer_draw_is_neutral)
+{
+    MatchSession match(test::players(2), 7);
+    std::vector<std::unique_ptr<PlayerController>> bots;
+    bots.push_back(makeAI(AIType::Greedy));
+    bots.push_back(makeAI(AIType::Random, 7));
+    const auto& game = match.game();
+    while (game.stage() != RoundStage::Final || game.phase() != Phase::Draw)
+        CHECK(stepAutomatedMatch(match, bots));
+    const auto draws = MoveAnalyzer::analyzeDraws(PlayerView(game, game.actor()));
+    CHECK(!draws.empty());
+    for (const auto& draw : draws) CHECK(draw.score == 0);
+}
+
+TEST(ai_controllers, final_draw_hidden_refill_and_empty_rows)
+{
+    // Tybor collects the two five-point cards, revealing #61 and #62.
+    // #41 and #47 have the same back but different printed points.
+    auto build = [](std::vector<CardId> gold) {
+        gold.insert(gold.end(), {62, 61, 51, 60, 50});
+        DeckOrder decks{{14, 15, 18, 13, 12, 31, 21, 11, 1}, gold};
+        Game game(StandardCardFactory{}.createCatalog(), StandardObjectiveFactory{}.createCatalog(),
+                  test::players(1), decks, std::make_unique<TyborAI>(), 7, RuleConfig{1, true});
+        test::setup(game);
+        test::playCard(game, test::front);
+        CHECK(game.draw(0, DrawSource::ResourceDeck));
+        CHECK(game.playRival());
+        test::playCard(game);
+        CHECK(game.stage() == RoundStage::Final && game.phase() == Phase::Draw);
+        CHECK(game.market().deckSize(CardCategory::Resource) == 0);
+        return game;
+    };
+    auto a = build({41, 47});
+    auto b = build({47, 41});
+    auto x = MoveAnalyzer::analyzeDraws(PlayerView(a, 0));
+    auto y = MoveAnalyzer::analyzeDraws(PlayerView(b, 0));
+    CHECK(x.size() == 5 && y.size() == x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        CHECK(x[i].source == y[i].source && x[i].score == y[i].score);
+        CHECK(x[i].tybor && y[i].tybor);
+        CHECK(x[i].tybor->low == y[i].tybor->low && x[i].tybor->high == y[i].tybor->high);
+    }
+    auto empty = build({});
+    for (auto move : MoveAnalyzer::analyzeDraws(PlayerView(empty, 0))) {
+        auto copy = build({});
+        CHECK(copy.draw(0, move.source) && copy.playRival());
+        CHECK(move.tybor && move.tybor->low == move.tybor->high);
+        CHECK(move.tybor->low == copy.result()->rows.back().total());
+    }
+}
+
+TEST(ai_controllers, final_forecast_bounds)
+{
+    for (int i = 0; i < 18; ++i) {
+        MatchConfig cfg;
+        cfg.rules.rivalDifficulty = static_cast<RivalDifficulty>(i % 3);
+        if (i % 2) cfg.expansion = expansions::ExpansionId::Chronicles;
+        MatchSession match(test::players(1), 10000 + i, cfg);
+        std::vector<std::unique_ptr<PlayerController>> bots;
+        bots.push_back(makeAI(AIType::Heuristic));
+        const auto& game = match.game();
+        while (game.stage() != RoundStage::Final || game.phase() != Phase::Draw)
+            CHECK(stepAutomatedMatch(match, bots));
+        for (const auto& move : MoveAnalyzer::analyzeDraws(PlayerView(game, 0))) {
+            auto branch = match.clone();
+            CHECK(branch.draw(0, move.source) && branch.playRival());
+            const auto& result = branch.game().result().value();
+            const int actual = result.rows.back().total();
+            CHECK(move.tybor && move.tybor->low <= actual && actual <= move.tybor->high);
+            CHECK(move.tybor->guaranteedWin == (result.rows.front().total() > move.tybor->high));
+        }
+    }
+}

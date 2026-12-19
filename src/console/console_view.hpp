@@ -16,11 +16,11 @@ inline constexpr const char* kHelp =
     "p #N or p N    Place at spot N from the last list\n"
     "p ID f|b X Y   Place directly (x right, y down)\n"
     "rest           End turn if no placement is legal\n"
+    "hint           Suggest starter, objective, placement or draw\n"
     "Draw 1-6       Select a market source when prompted\n"
     "boards | hand | goals | show or redraw | style color|unicode|ascii | help or ? | menu | q or quit\n"
     "undo | redo    Always enabled vs Tybor. All 2-4 local players must agree before play.\n"
     "save [name] | load [name] | saves | delete <name> | replay [name] | rules (main menu)\n"
-    "hint           Suggest placements or draws\n"
     "progress       Show live objective progress\n"
     "2-4p setup: ai random|greedy|heuristic [name]\n"
     "ach or achievements - Show achievements\n";

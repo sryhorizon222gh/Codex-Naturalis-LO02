@@ -59,12 +59,12 @@ private:
     bool common(const std::string& line);
     SetupSeats players(int count, std::string_view rivalName = "Tybor");
     void play(MatchSession match, bool loaded);
-    void place(MatchSession& match);
-    bool draw(MatchSession& match);
+    bool place(MatchSession& match);
+    bool draw(MatchSession& match, bool restored);
     void setup(MatchSession& match);
     void wait(const std::string& prompt);
 
-    void playAiTurn(MatchSession& match, bool recordNotes);
+    std::string playAiTurn(MatchSession& match);
     void showMatchRules(const MatchSession& match, bool loaded);
     void postGame(MatchSession& match);
     void announce(const std::vector<UnlockNotice>& notices);
@@ -85,7 +85,6 @@ private:
     session::MatchStore& matchStore_;
     std::map<std::size_t, std::unique_ptr<ai::PlayerController>> aiControllers_;
     std::optional<MatchSession> pendingLoad;
-    std::vector<std::string> soloNotes_;
     bool saveWarned_ = false;
 };
 

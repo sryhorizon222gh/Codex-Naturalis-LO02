@@ -9,6 +9,20 @@ bool operator==(Coord a, Coord b) { return a.x == b.x && a.y == b.y; }
 bool operator!=(Coord a, Coord b) { return !(a == b); }
 bool operator<(Coord a, Coord b) { return std::tie(a.y, a.x) < std::tie(b.y, b.x); }
 
+char symbolGlyph(Symbol s)
+{
+    switch (s) {
+    case Symbol::Plant: return 'P';    // Plant
+    case Symbol::Animal: return 'A';    // Animal
+    case Symbol::Fungi: return 'F';    // Fungi
+    case Symbol::Insect: return 'I';    // Insect
+    case Symbol::Quill: return 'Q';   // Quill
+    case Symbol::Inkwell: return 'K';  // Inkwell
+    case Symbol::Manuscript: return 'M';    // Manuscript
+    }
+    return ' ';
+}
+
 Symbol toSymbol(Kingdom k) { return static_cast<Symbol>(k); }
 Symbol toSymbol(Object o) { return static_cast<Symbol>(4 + static_cast<int>(o)); }
 bool isKingdom(Symbol s) { return s >= Symbol::Plant && s <= Symbol::Insect; }

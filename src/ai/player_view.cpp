@@ -48,6 +48,18 @@ PlayerView::PlayerView(const Game& game, std::size_t seat)
     if (seat >= game.playerCount()) throw std::out_of_range("Invalid player seat");
 }
 
+std::optional<int> PlayerView::tyborFinalScore(const Market::Display& slots) const
+{
+    const auto* tybor = dynamic_cast<const TyborAI*>(game_->rival());
+    if (!tybor) return {};
+    // Tybor visits each column once. Refills during his turn cannot affect
+    // his second pick, so an empty-deck display is sufficient even with gaps.
+    auto display = Market::displayOnly(slots);
+    auto copy = *tybor;
+    copy.takeTurn(catalog(), display, objectives(), publicObjectives());
+    return copy.score();
+}
+
 std::size_t PlayerView::decisionIndex() const
 {
     std::size_t index = 0;

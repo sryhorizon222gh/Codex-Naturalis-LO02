@@ -108,7 +108,11 @@ void showTurn(std::ostream& out, const Game& game, bool includeMarket)
     const auto& player = game.activePlayer();
     out << "\nRound " << game.round() << " | ";
     switch (game.stage()) {
-    case RoundStage::Regular: out << "Regular"; break;
+    case RoundStage::Regular:
+        if (game.phase() == Phase::Draw && player.immediateScore() >= game.rules().triggerScore)
+            out << "Target met | Finish drawing, then complete this round and one final round.";
+        else out << "Regular";
+        break;
     case RoundStage::Closing: out << "Closing | Finish this round, then play one final round."; break;
     case RoundStage::Final: out << "Final round!"; break;
     }
@@ -180,7 +184,18 @@ void showHint(std::ostream& out, const Game& game)
     ai::PlayerView view(game, game.actor());
     std::ostringstream hints;
     hints << std::fixed << std::setprecision(1);
-    if (game.phase() == Phase::Place) {
+    if (game.phase() == Phase::SetupStarter) {
+        const auto side = ai::MoveAnalyzer::recommendStarterSide(view);
+        const auto& face = game.catalog().at(view.selfStarterCard()).face(side);
+        hints << "Starter Hint: " << (side == CardSide::Front ? "Front (f)" : "Back (b)")
+              << " | permanent symbols " << face.centerSymbols.size() << " | open corners "
+              << std::count_if(face.corners.begin(), face.corners.end(),
+                               [](const auto& c) { return !c.isHidden(); }) << '\n';
+    } else if (game.phase() == Phase::SetupObjective) {
+        const auto index = ai::MoveAnalyzer::recommendSecretObjective(view);
+        hints << "Objective Hint: " << index + 1 << " | ";
+        showObjective(hints, view.objectives().at(view.selfOfferedObjectives().at(index)));
+    } else if (game.phase() == Phase::Place) {
         if (view.canRest()) {
             out << "Hint: no legal placement available. Enter rest.\n";
             return;
@@ -193,7 +208,7 @@ void showHint(std::ostream& out, const Game& game)
             hints << "  [" << i + 1 << "] p " << m.card << (m.side == CardSide::Front ? " f " : " b ")
                   << m.where.x << ' ' << m.where.y << " | +" << m.immediatePoints << " pts, obj "
                   << std::showpos << m.objectiveDelta << ", res " << m.resourceDelta
-                  << std::noshowpos << ", score " << m.score << '\n';
+                  << std::noshowpos << (game.stage() == RoundStage::Final ? ", final gain " : ", score ") << m.score << '\n';
         }
     } else if (game.phase() == Phase::Draw) {
         const auto moves = ai::MoveAnalyzer::analyzeDraws(view);
@@ -203,7 +218,14 @@ void showHint(std::ostream& out, const Game& game)
             const auto& m = moves[i];
             const auto pos = std::find(kAllDrawSources.begin(), kAllDrawSources.end(), m.source);
             hints << "  [" << i + 1 << "] " << (pos - kAllDrawSources.begin() + 1)
-                  << ' ' << toString(m.source) << " | score " << m.score << '\n';
+                  << ' ' << toString(m.source);
+            if (m.tybor) {
+                hints << " | Tybor final " << m.tybor->low;
+                if (m.tybor->high != m.tybor->low) hints << " to " << m.tybor->high;
+                if (m.tybor->guaranteedWin) hints << " | guaranteed win";
+            } else if (game.stage() == RoundStage::Final) hints << " | no further placement";
+            else hints << " | score " << m.score;
+            hints << '\n';
         }
     }
     out << hints.str();
@@ -236,7 +258,7 @@ void showResult(std::ostream& out, const Game& game)
             << " | objective points " << row.objectivePoints() << '\n';
         for (const auto& obj : row.objectives) {
             out << (obj.isPublic ? "  [Public] " : "  [Secret] ") << obj.name << " | "
-                << obj.matches << " matches | " << obj.points << " pts\n";
+                << obj.matches << (obj.matches == 1 ? " match | " : " matches | ") << obj.points << " pts\n";
         }
     }
     out << (result.sharedVictory ? "Tie" : "Winner");

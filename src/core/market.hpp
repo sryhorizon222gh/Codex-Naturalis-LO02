@@ -26,6 +26,8 @@ DeckOrder shuffledDeckOrder(const CardCatalog& catalog, std::uint32_t seed);
 
 class Market {
 public:
+    using Display = std::array<std::optional<CardId>, kAllDrawSources.size()>;
+    static Market displayOnly(const Display&);
     static void validate(const CardCatalog&, const DeckOrder&);
     Market(const CardCatalog& catalog, DeckOrder decks);
     bool canDraw(DrawSource source) const;
@@ -37,6 +39,7 @@ public:
     std::optional<CardId> draw(DrawSource source);
 
 private:
+    Market() = default;
     friend class GameStateValidator;
     struct Row {
         std::vector<CardId> deck;

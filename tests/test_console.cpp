@@ -106,7 +106,9 @@ TEST(console, commands)
     const auto draw = run(opening + direct(g) + "boards\nshow\nhand\ngoals\n1\n");
     CHECK(draw.find("Choose a market source") == std::string::npos);
     EXPECT_TEXT(draw, "Placed ", "Visible symbols", "Draw [1-6]", "Scores", "Draw [1-6]", "Secret Objective",
-                "You drew #", "Tybor took ", "Since last turn\n  Drew #", "  Tybor took ");
+                "You drew #", "Round 2", "Since last turn", "Tybor took ", "Tybor took ");
+    CHECK(draw.find("Tybor took ") > draw.find("Since last turn"));
+    CHECK(draw.find("You drew #") == draw.rfind("You drew #"));
     const auto quit = run(opening + "q\ny\nhelp\n");
     EXPECT_TEXT(quit, "Quit game?");
     CHECK(quit.find("List legal spots") == std::string::npos);
@@ -389,4 +391,50 @@ TEST(console, mixed_branch_profile)
     const auto data = profile.load().data;
     CHECK(data.find("cards_played=1\n") != std::string::npos);
     CHECK(data.find("corners_covered=1\n") != std::string::npos);
+}
+
+TEST(console, resumed_draw_context)
+{
+    Game g(players(2), 7);
+    setup(g);
+    const auto start = "2\nP0\n\nP1\n\ny\ny\nb\nb\n\n1\n\n1\n" + direct(g) + "save mid\n";
+    for (auto path : {"menu\ny\nload mid\n\n", "load mid\ny\n\n", "undo\nredo\n", "1\n\n\nundo\n\n"}) {
+        const auto text = run(start + path);
+        const auto resumed = text.substr(text.find("Saved match"));
+        const auto after = resumed.substr(resumed.find("Redid action") != std::string::npos
+            ? resumed.find("Redid action") : resumed.rfind("Press Enter when"));
+        EXPECT_TEXT(after, "Round 1 | Regular", "Scores", "Public Objectives", "Secret Objective",
+                    "Board (", "Hand", "Market", "Draw [1-6]");
+    }
+}
+
+TEST(console, setup_hints_and_target_notice)
+{
+    auto text = run("standard\nP0\n\nhint\nb\nhint\n1\np 18 f -1 -1\n1\n", 7, RuleConfig{1, true});
+    EXPECT_TEXT(text, "Starter Hint", "Objective Hint", "Placed ", "Score target reached", "Draw [1-6]",
+                "Final round!");
+    CHECK(text.find("1 points") == std::string::npos);
+    EXPECT_TEXT(text, "Since last turn", "Tybor took Animal Resource 29");
+    CHECK(text.find("Tybor took Animal Resource 29") == text.rfind("Tybor took Animal Resource 29"));
+    CHECK(text.find("Score target reached") == text.rfind("Score target reached"));
+    const auto ai = run(randomOpening + aliceTurn, 1);
+    // Bob starts, so one distinct response is expected on each side of Alice's draw.
+    EXPECT_TEXT(ai, "First player: Bob", "Since last turn", "[AI] Bob placed #48 ", "[AI] Bob drew",
+                "You drew #", "Since last turn", "[AI] Bob placed #8 ", "[AI] Bob drew");
+    for (auto message : {"[AI] Bob placed", "[AI] Bob drew", "Since last turn"}) {
+        const auto second = ai.find(message, ai.find(message) + 1);
+        CHECK(second != std::string::npos && ai.find(message, second + 1) == std::string::npos);
+    }
+}
+
+TEST(console, conditional_badges)
+{
+    auto cards = StandardCardFactory{}.createCatalog();
+    for (auto style : {display::Style::Ascii, display::Style::Unicode, display::Style::Color}) {
+        for (auto [id, badge] : std::map<int, std::string>{{64,"2C"}, {71,"1Q"}, {42,"1K"}, {43,"1M"}}) {
+            std::ostringstream out;
+            display::showBoard2D(out, cards, {{{0,0}, id, front}}, {}, style);
+            CHECK(out.str().find(badge) != std::string::npos);
+        }
+    }
 }

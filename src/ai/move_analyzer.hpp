@@ -16,9 +16,16 @@ struct PlacementEvaluation {
     double score = 0.0;
 };
 
+struct RivalForecast {
+    int low;
+    int high;
+    bool guaranteedWin;
+};
+
 struct DrawEvaluation {
     DrawSource source = DrawSource::ResourceDeck;
     double score = 0.0;
+    std::optional<RivalForecast> tybor{};
 };
 
 struct HeuristicWeights {

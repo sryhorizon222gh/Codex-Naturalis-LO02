@@ -83,12 +83,16 @@ void Console::setup(MatchSession& match)
     const bool starter = game.phase() == Phase::SetupStarter;
     showSetup(out, game);
     for (;;) {
-        const auto line = lower(read(starter ? label(game.activePlayer()) + " - choose starter side [f/b] (help/menu/q) > "
-                                             : "Choose secret objective [1/2] (help/menu/q) > "));
+        const auto line = lower(read(starter ? label(game.activePlayer()) + " - choose starter side [f/b] (hint/help/menu/q) > "
+                                             : "Choose secret objective [1/2] (hint/help/menu/q) > "));
         if (common(line)) continue;
         const auto result = sessionCommand(line, &match);
         if (result == CommandResult::Stay) continue;
         if (result == CommandResult::Changed) return;
+        if (line == "hint") {
+            showHint(out, game);
+            continue;
+        }
         const auto side = sideFrom(line);
         const auto choice = numberFrom(line, 1, 2);
         if (starter ? !side : !choice) {
@@ -102,27 +106,44 @@ void Console::setup(MatchSession& match)
     }
 }
 
-void Console::place(MatchSession& match)
+namespace {
+
+// Score is known at placement, although endTurn commits the stage after drawing.
+// Inspect only events from the command just executed, never restored history.
+void announceTrigger(std::ostream& out, const Game& game, std::size_t start, bool drawing = false)
+{
+    bool reached = game.phase() == Phase::Draw && game.stage() == RoundStage::Regular &&
+                   game.activePlayer().immediateScore() >= game.rules().triggerScore;
+    for (auto i = start; i < game.events().size(); ++i) {
+        if (auto end = std::get_if<EndTriggered>(&game.events()[i])) {
+            if (end->reason == EndReason::EmptyDecks) {
+                out << "Both decks are empty. Finish this round, then play one final round.\n";
+                return;
+            }
+            reached = !drawing && end->reason == EndReason::ScoreTarget;
+        }
+    }
+    if (reached) out << "Score target reached (" << game.rules().triggerScore
+                     << "). Finish this round, then play one final round.\n";
+}
+
+}  // namespace
+
+bool Console::place(MatchSession& match)
 {
     const auto& game = match.game();
-    showTurn(out, game);
-    if (!soloNotes_.empty()) {
-        out << "Since last turn\n";
-        for (const auto& line : soloNotes_) out << "  " << line << '\n';
-        soloNotes_.clear();
-    }
     Preview cache;
     const int limit = Board::kBoardLimit;
     for (;;) {
-        const auto line = lower(read("Place (l/p/rest/boards/show/help/menu/q) > "));
+        const auto line = lower(read("Place (l/p/rest/hint/progress/boards/show/undo/redo/save/help/menu/q) > "));
         if (common(line)) continue;
         const auto result = sessionCommand(line, &match);
         if (result == CommandResult::Stay) continue;
-        if (result == CommandResult::Changed) return;
+        if (result == CommandResult::Changed) return false;
         if (showInfo(out, game, line, true)) continue;
         if (line == "rest") {
             const auto action = match.rest(game.actor());
-            if (action) return;
+            if (action) return true;
             out << action.error << '\n';
             continue;
         }
@@ -176,20 +197,23 @@ void Console::place(MatchSession& match)
         const auto action = match.place(game.actor(), id, side, where);
         if (action) {
             out << "Placed " << game.catalog().at(id).name() << " | +" << action.points << " pts\n";
-            return;
+            return true;
         }
         out << action.error << '\n';
     }
 }
 
-bool Console::draw(MatchSession& match)
+bool Console::draw(MatchSession& match, bool restored)
 {
     const auto& game = match.game();
-    out << "Visible symbols";
-    showSymbols(out, game.activePlayer().board().visibleCounts(game.catalog()));
+    if (restored) showTurn(out, game, false);
+    else {
+        out << "Visible symbols";
+        showSymbols(out, game.activePlayer().board().visibleCounts(game.catalog()));
+    }
     for (;;) {
         showMarket(out, game);
-        const auto line = lower(read("Draw [1-6] (boards/show/help/menu/q) > "));
+        const auto line = lower(read("Draw [1-6] (hint/hand/progress/boards/show/undo/redo/save/help/menu/q) > "));
         if (common(line)) continue;
         const auto result = sessionCommand(line, &match);
         if (result == CommandResult::Stay) continue;
@@ -200,6 +224,7 @@ bool Console::draw(MatchSession& match)
             out << "Choose a market source from 1 to 6.\n";
             continue;
         }
+        const auto start = game.events().size();
         const auto action = match.draw(game.actor(), kAllDrawSources[*source - 1]);
         if (!action) {
             out << action.error << '\n';
@@ -209,14 +234,13 @@ bool Console::draw(MatchSession& match)
         display::showCard(out, game.catalog().at(*action.card));
         out << '\n';
         if (game.phase() != Phase::Finished) match.sync(observer_);
-        if (game.rival())
-            soloNotes_.push_back("Drew #" + std::to_string(*action.card) + " " + game.catalog().at(*action.card).name());
-        else if (match.players().size() - match.config().aiSeats.size() > 1) wait("Press Enter to end turn > ");
+        announceTrigger(out, game, start, true);
+        if (match.players().size() - match.config().aiSeats.size() > 1) wait("Press Enter to end turn > ");
         return true;
     }
 }
 
-void Console::playAiTurn(MatchSession& match, bool recordNotes)
+std::string Console::playAiTurn(MatchSession& match)
 {
     const auto& game = match.game();
     ai::PlayerView view(game, game.actor());
@@ -226,14 +250,20 @@ void Console::playAiTurn(MatchSession& match, bool recordNotes)
     const auto action = match.execute(std::move(cmd));
     if (!action) throw std::logic_error(action.error);
     if (placing) note += " | +" + std::to_string(action.points) + " pts";
-    out << note << '\n';
-    if (recordNotes) soloNotes_.push_back(std::move(note));
+    return note;
 }
 
 void Console::play(MatchSession match, bool loaded)
 {
     std::optional<std::size_t> lastHumanActor;
     bool starting = true;
+    bool freshDraw = false;
+    std::string responses;
+    auto flushResponses = [&] {
+        if (responses.empty()) return;
+        out << "Since last turn\n" << responses;
+        responses.clear();
+    };
     bool announcedFirst = false;
     for (;;) {
         if (pendingLoad) {
@@ -256,7 +286,6 @@ void Console::play(MatchSession match, bool loaded)
                     match.seed() + static_cast<std::uint32_t>(seat + 1));
             }
             tracker_.setAutomatedSeats(std::move(automated));
-            soloNotes_.clear();
             if (hasHumanSeat) match.sync(observer_, !loaded, loaded);
             announcedFirst = game.phase() != Phase::SetupStarter && game.phase() != Phase::SetupObjective;
             if (announcedFirst) out << "First player: " << label(game.playerAt(game.firstPlayer())) << '\n';
@@ -269,7 +298,13 @@ void Console::play(MatchSession match, bool loaded)
             announcedFirst = true;
         }
         if (game.phase() != Phase::Finished && game.phase() != Phase::Rival && aiControllers_.count(game.actor())) {
-            playAiTurn(match, humanCount == 1);
+            const auto start = game.events().size();
+            const bool drawing = game.phase() == Phase::Draw;
+            const bool summarize = humanCount == 1 && (drawing || game.phase() == Phase::Place);
+            const auto note = playAiTurn(match);
+            if (summarize) responses += note + '\n';
+            else out << note << '\n';
+            announceTrigger(out, game, start, drawing);
             if (hasHumanSeat && game.phase() != Phase::Finished) match.sync(observer_);
             continue;
         }
@@ -284,21 +319,33 @@ void Console::play(MatchSession match, bool loaded)
         switch (game.phase()) {
         case Phase::SetupStarter:
         case Phase::SetupObjective: setup(match); break;
-        case Phase::Place: place(match); break;
-        case Phase::Draw: if (draw(match)) continue; break;
+        case Phase::Place: {
+            showTurn(out, game);
+            flushResponses();
+            const auto start = game.events().size();
+            if (place(match)) {
+                freshDraw = game.phase() == Phase::Draw;
+                announceTrigger(out, game, start);
+            }
+            break;
+        }
+        case Phase::Draw: {
+            const bool restored = !freshDraw;
+            freshDraw = false;
+            if (draw(match, restored)) continue;
+            break;
+        }
         case Phase::Rival: {
             const auto start = game.events().size();
             match.playRival();
-            std::ostringstream note;
-            rivalTurn(note, game, start);
-            out << note.str();
-            std::istringstream lines(note.str());
-            for (std::string line; std::getline(lines, line); )
-                if (!line.empty()) soloNotes_.push_back(line);
+            std::ostringstream notes;
+            rivalTurn(notes, game, start);
+            responses += notes.str();
+            announceTrigger(out, game, start);
             break;
         }
         case Phase::Finished:
-            soloNotes_.clear();
+            flushResponses();
             showResult(out, game);
             if (hasHumanSeat) match.sync(observer_);
             if (hasHumanSeat && !tracker_.matchUnlocks().empty()) {
@@ -314,7 +361,7 @@ void Console::play(MatchSession match, bool loaded)
 
 void Console::menu(std::uint32_t& seed)
 {
-    out << "\nCodex Naturalis v3.4.0\n1 vs Tybor (easy/standard/hard) | 2-4 local/AI players | rules | load | saves | delete <name> | replay | style | ach\n";
+    out << "\nCodex Naturalis v3.4.1\n1 vs Tybor (easy/standard/hard) | 2-4 local/AI players | rules | load | saves | delete <name> | replay | style | ach\n";
     showRules(out, defaults_.rules, toString(defaults_.expansion));
     const auto line = lower(read("Players [1-4] (help/q) > "));
     if (line == "q" || line == "quit") throw Navigation::Quit;

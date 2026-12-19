@@ -1,5 +1,73 @@
 # Codex Naturalis development history
 
+## v3.4.1 — Local candidate
+
+Changes since v3.4.0 (`cc9d3cf`).
+
+### Decisions and compatibility
+
+- Final draws no longer reward cards that cannot be played. Multiplayer draws
+  have equal utility and stable ordering. The last placement still maximizes
+  total points, with objective points breaking multiplayer ties.
+- Against Tybor, Hint and Heuristic AI reuse his two-column strategy on a
+  temporary display without decks. Taking a deck card leaves the display intact.
+  Removing a slot from an exhausted row leaves a gap. For an unknown refill,
+  the analyzer tests catalog faces of the public back kingdom excluding current
+  slots. This conservative set may include already used cards. It gives score
+  bounds, not probabilities. Tybor never revisits a column during his turn.
+- Prefer a guaranteed win (strictly above Tybor's upper bound), then an
+  uncertain outcome, then a certain loss. Preserve a winning display when
+  possible. Only the final solo draw pays the extra forecasting cost.
+- Kept the v2 save format, catalog fingerprint, shuffle, default final draw,
+  Random AI stream and recorded commands. Replayed 80 saves each from v3.3.1
+  and v3.4.0, including midpoint undo/redo and round-trip serialization.
+
+### Console
+
+- Setup hints recommend a starter face and a secret objective. Final hints
+  show placement gains or Tybor's predicted final score range.
+- Load, undo and redo into Draw restore the full turn after any required
+  handoff. Normal placement keeps a compact draw screen.
+- Announce a reached score target before drawing and announce deck exhaustion
+  when the turn ends. Show automated responses once, including the final turn.
+- Added conditional scoring badges (2C, 1Q, 1K, 1M), clearer prompts and
+  restoration messages, singular wording and all boards on the final replay frame.
+
+### Validation and performance
+
+Release passed 128 extended tests and a clean Debug export passed 127 regular
+tests. All 14 groups passed with ASan and UBSan using full LTO on Apple Clang 16.
+No sanitizer checks were disabled. The v3.4.0 non-LTO linker caveat remains.
+
+The extended suite covers 1,000 validated matches, 500 final placement oracles
+and 10,000 pattern comparisons. New tests cover final draws, hidden refill
+order, empty rows, hint output, privacy, recovery, logs and badge styles.
+Four scripted runs of the console with `--no-save` covered Standard Tybor
+(seed 34, player wins 26–23), two local players with save/load, Chronicles
+with an AI and final draw off, and an all-AI match ending on empty decks.
+
+Apple Clang 16 Release, default rules, Heuristic vs Tybor. Times are median
+per-game means over three alternating runs. Repetitions do not add new seeds.
+
+| Difficulty | Seeds | Wins / 500, old → new | ms/game, old → new |
+|---|---|---|---|
+| Standard | 0–499 | 145 → 164 | 1.065 → 1.102 |
+| Easy | 10000–10499 | 208 → 239 | 1.149 → 1.158 |
+| Standard | 10000–10499 | 131 → 164 | 1.038 → 1.069 |
+| Hard | 10000–10499 | 58 → 66 | 0.918 → 0.941 |
+
+All 12,000 legal draw branches in those 2,000 positions fell within the
+predicted bounds. This is a sample, not a guarantee of optimal play under
+uncertainty. The three-player rotation retained 274/300 Heuristic wins
+(2.454 → 2.430 ms/game). Two experimental changes were left out. Counting
+both opening deck backs as supply yielded 273 wins. Discounting development
+when remaining cards were at most the player count yielded 274.
+
+Build `codex_bench` in Release and run it with `--tybor` for the four solo
+cohorts or without arguments for fixed positions and rotated seats. Use the
+same v3.4.1 driver against the v3.4.0 libraries for comparison. The game
+executable still accepts `--benchmark N`.
+
 ## v3.4.0 — Release candidate
 
 Changes since v3.3.1 (`46fd383`).

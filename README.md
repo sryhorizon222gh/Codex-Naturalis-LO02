@@ -1,9 +1,20 @@
-# Codex Naturalis v3.4.0
+# Codex Naturalis v3.4.1
 
 An LO02 console project for one player against Tybor or 2–4 local/AI players sharing a keyboard.
 The game uses C++17 and the standard library with no third-party dependencies.
 Only the executable probes the terminal for optional UTF-8 and color support.
 The Qt GUI, LAN implementation and assets are archived under Git tag `v2.0`.
+
+## Changes in v3.4.1
+
+Use `hint` during setup, placement or drawing. On the final draw against Tybor,
+the hint shows a conservative opponent score range based on public information.
+Restoring a draw shows the full turn after handoff. The board uses C for covered
+corners and Q, K, M for visible objects. Badges show scoring rules at placement,
+not a running total. Finished replay frames show every board.
+
+See [development history](progress.md) for benchmark results and compatibility.
+Use `--no-save` for practice with in-memory saves and achievements.
 
 ## Changes in v3.4.0
 
@@ -99,7 +110,7 @@ and the Back has four kingdom corners. The compiled card table needs no external
 | `1`–`6` at the draw prompt | Take a visible card or draw from a deck (`boards`, `hand`, `goals`, `show` also work here). |
 | `ach` or `achievements` | Show progress toward 37 achievements. Hidden entries appear after unlocking. |
 | `boards` / `hand` / `goals` or `progress` | Show public boards, your hand, or live objective progress and projected total with mini ASCII diagrams. |
-| `hint` | Show top 3 recommended placements or draws using `MoveAnalyzer`. |
+| `hint` | Recommend a starter face or objective, or rank the top three placements or draws. |
 | `show` or `redraw` | Refresh your turn. |
 | `style color`, `style unicode`, `style ascii` | Change rendering. |
 | `help` or `?`, `menu`, `q` or `quit` | Show commands, return to the menu or quit. |
@@ -139,4 +150,4 @@ python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
 The Python helper validates the source tree and stages files in a new or empty directory
-(default `Projet/Codex-Naturalis-V3.4`). It does not create the ZIP archive.
+(default `Projet/Codex-Naturalis-V3.4.1`). It does not create the ZIP archive.

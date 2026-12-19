@@ -106,6 +106,61 @@ struct Analysis {
     }
 };
 
+std::vector<DrawEvaluation> finalDraws(const PlayerView& view, const MarketView& market)
+{
+    Market::Display slots{};
+    std::vector<DrawEvaluation> moves;
+    for (auto source : kAllDrawSources) {
+        slots[static_cast<std::size_t>(source)] = market.visible(source);
+        if (market.canDraw(source)) moves.push_back({source, 0});
+    }
+    // All players already hold their last playable cards. Only Tybor scores
+    // directly from the market after our last placement.
+    if (view.playerCount() != 1) return moves;
+    const auto unchanged = view.tyborFinalScore(slots);
+    if (!unchanged) return moves;
+    int total = view.selfImmediateScore();
+    for (auto id : activeObjectives(view))
+        total += view.objectives().at(id).score(view.selfBoard(), view.catalog());
+
+    for (auto& move : moves) {
+        int low = *unchanged, high = *unchanged;
+        if (auto id = market.visible(move.source)) {
+            auto display = slots;
+            auto& replacement = display[static_cast<std::size_t>(move.source)];
+            const auto kind = view.catalog().at(*id).category();
+            if (market.deckSize(kind) == 0) {
+                replacement.reset();
+                low = high = view.tyborFinalScore(display).value();
+            } else {
+                // Bound the unknown refill by a superset of possible faces.
+                // Never inspect a deck or assume a probability distribution.
+                const auto back = market.topKingdom(kind);
+                low = std::numeric_limits<int>::max();
+                high = std::numeric_limits<int>::min();
+                for (auto candidate : view.catalog().ids(kind)) {
+                    if (back && view.catalog().at(candidate).kingdom() != back) continue;
+                    if (std::find(slots.begin(), slots.end(), candidate) != slots.end()) continue;
+                    replacement = candidate;
+                    const int points = view.tyborFinalScore(display).value();
+                    low = std::min(low, points);
+                    high = std::max(high, points);
+                }
+            }
+        }
+        // Tybor wins ties. Rank a guaranteed win above a chance above a loss.
+        move.tybor = RivalForecast{low, high, high < total};
+        move.score = high < total ? 2 : (low < total ? 1 : 0);
+    }
+    auto rank = [&](const DrawEvaluation& move) {
+        const auto& f = *move.tybor;
+        const bool disturb = f.guaranteedWin && market.visible(move.source).has_value();
+        return std::make_tuple(-move.score, disturb, f.high, f.low, move.source);
+    };
+    std::sort(moves.begin(), moves.end(), [&](const auto& a, const auto& b) { return rank(a) < rank(b); });
+    return moves;
+}
+
 }  // namespace
 
 std::vector<PlacementEvaluation> MoveAnalyzer::analyzeCard(
@@ -151,6 +206,7 @@ std::vector<DrawEvaluation> MoveAnalyzer::analyzeDraws(const PlayerView& view, c
 {
     const auto& catalog = view.catalog();
     const auto& market = view.market();
+    if (view.stage() == RoundStage::Final) return finalDraws(view, market);
     const auto ids = activeObjectives(view);
     const auto bag = view.selfBoard().visibleCounts(catalog);
     auto demand = [&](Symbol symbol) {

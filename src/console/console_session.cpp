@@ -222,8 +222,7 @@ CommandResult Console::sessionCommand(const std::string& line, MatchSession* mat
         else if (verb == "undo" ? match->undo() : match->redo()) {
             const auto& g = match->game();
             out << (verb == "undo" ? "Undid last action" : "Redid action")
-                << " (Round " << g.round() << ", " << phaseName(g.phase()) << ").\n";
-            soloNotes_.clear();
+                << ". Restored (Round " << g.round() << ", " << phaseName(g.phase()) << ").\n";
             return CommandResult::Changed;
         } else out << "Nothing to " << verb << ".\n";
     } else if (verb == "saves") showSaves();
@@ -242,7 +241,6 @@ CommandResult Console::sessionCommand(const std::string& line, MatchSession* mat
                 if (answer == "y" || answer == "yes") {
                     flush();
                     pendingLoad = std::move(loaded);
-                    soloNotes_.clear();
                     return CommandResult::Changed;
                 }
             }
@@ -260,9 +258,10 @@ void Console::replaySession(std::string_view title, MatchSession viewer)
             << " | " << phaseName(g.phase()) << '\n';
         if (viewer.cursor()) out << "Action #" << viewer.cursor() << ": "
             << viewer.actionAt(viewer.cursor() - 1).describe(viewer.players()) << '\n';
-        showScores(out, g, false);
-        showBoard(out, g, g.phase() == Phase::Finished || g.phase() == Phase::Rival ? 0 : g.actor());
-        if (g.phase() == Phase::Finished) showResult(out, g);
+        const bool finished = g.phase() == Phase::Finished;
+        showScores(out, g, finished);
+        if (finished) showResult(out, g);
+        else showBoard(out, g, g.phase() == Phase::Rival ? 0 : g.actor());
     };
     viewer.seek(0);
     renderFrame();

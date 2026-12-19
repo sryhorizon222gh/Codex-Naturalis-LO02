@@ -41,7 +41,7 @@ def collect() -> list[Path]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--output", type=Path, default=ROOT / "Projet" / "Codex-Naturalis-V3.4")
+    parser.add_argument("--output", type=Path, default=ROOT / "Projet" / "Codex-Naturalis-V3.4.1")
     args = parser.parse_args()
     try:
         files = collect()

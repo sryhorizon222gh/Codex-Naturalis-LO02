@@ -50,6 +50,7 @@ enum class Object { Quill, Inkwell, Manuscript };
 enum class PawnColor { Red, Blue, Green, Yellow };
 enum class RivalDifficulty { Easy, Standard, Hard };
 
+char symbolGlyph(Symbol);
 Symbol toSymbol(Kingdom);
 Symbol toSymbol(Object);
 bool isKingdom(Symbol);

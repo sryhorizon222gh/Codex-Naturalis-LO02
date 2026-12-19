@@ -17,7 +17,7 @@ public:
     std::optional<Kingdom> topKingdom(const CardCatalog&, CardCategory kind) const { return topKingdom(kind); }
 
 private:
-    std::array<std::optional<CardId>, kAllDrawSources.size()> slots_{};
+    Market::Display slots_{};
     std::array<std::size_t, 2> sizes_{};
     std::array<std::optional<Kingdom>, 2> tops_{};
 };
@@ -26,6 +26,7 @@ class PlayerView {
 public:
     PlayerView(const Game& game, std::size_t seat);
     std::size_t decisionIndex() const;
+    std::optional<int> tyborFinalScore(const Market::Display&) const;
     std::size_t seat() const { return seat_; }
     std::size_t playerCount() const { return game_->playerCount(); }
     Phase phase() const { return game_->phase(); }
