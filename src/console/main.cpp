@@ -1,3 +1,9 @@
+#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+// Use the standard getenv interface on every platform.
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
+#include "console/profile_store.hpp"
 #include "console/console.hpp"
 #include "console/display.hpp"
 
@@ -48,9 +54,27 @@ struct Terminal {
 #endif
 };
 
+std::filesystem::path defaultProfile()
+{
+    using std::filesystem::path;
+#ifdef _WIN32
+    const auto base = std::getenv("APPDATA");
+    if (base && *base) return path(base) / "CodexNaturalis/achievements.txt";
+#elif defined(__APPLE__)
+    const auto home = std::getenv("HOME");
+    if (home && *home) return path(home) / "Library/Application Support/CodexNaturalis/achievements.txt";
+#else
+    const auto data = std::getenv("XDG_DATA_HOME");
+    if (data && *data) return path(data) / "codex-naturalis/achievements.txt";
+    const auto home = std::getenv("HOME");
+    if (home && *home) return path(home) / ".local/share/codex-naturalis/achievements.txt";
+#endif
+    return {};
+}
+
 int usage(std::ostream& out, int code)
 {
-    out << "Usage: codex_naturalis [--style color|unicode|ascii] [--seed uint32] [--help|-h]\n";
+    out << "Usage: codex_naturalis [--style color|unicode|ascii] [--seed uint32] [--profile path] [--no-save] [--help|-h]\n";
     return code;
 }
 
@@ -68,11 +92,18 @@ int main(int argc, char** argv)
         else if (terminal.color) currentStyle() = Style::Color;
 
         std::optional<std::uint32_t> seed;
+        std::filesystem::path path;
+        bool noSave = false;
         bool help = false;
         for (int i = 1; i < argc; ++i) {
             const std::string_view arg = argv[i];
             if (arg == "--help" || arg == "-h") {
                 help = true;
+            } else if (arg == "--no-save") {
+                noSave = true;
+            } else if (arg == "--profile" && i + 1 < argc) {
+                path = argv[++i];
+                if (path.empty()) return usage(std::cerr, 2);
             } else if (arg == "--style" && i + 1 < argc) {
                 if (!setStyleByName(argv[++i])) return usage(std::cerr, 2);
             } else if (arg == "--seed" && i + 1 < argc) {
@@ -85,7 +116,16 @@ int main(int argc, char** argv)
             }
         }
         if (help) return usage(std::cout, 0);
-        return codex::runConsole(std::cin, std::cout, seed ? *seed : std::random_device{}());
+        const auto initialSeed = seed ? *seed : std::random_device{}();
+        if (!noSave) {
+            if (path.empty()) path = defaultProfile();
+            if (!path.empty()) {
+                codex::achievements::FileProfileStore store(path);
+                return codex::runConsole(std::cin, std::cout, initialSeed, store);
+            }
+            std::cerr << "Warning: no profile directory available. Using in-memory achievements.\n";
+        }
+        return codex::runConsole(std::cin, std::cout, initialSeed);
     } catch (const std::exception& failure) {
         std::cerr << "Unable to run Codex Naturalis: " << failure.what() << '\n';
         return 1;

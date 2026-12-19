@@ -1,3 +1,5 @@
+#include "achievements/tracker.hpp"
+#include "console/profile_store.hpp"
 #include "console/console.hpp"
 #include "console/display.hpp"
 #include "core/game.hpp"
@@ -243,11 +245,16 @@ Preview listSpots(std::ostream& out, const Game& game, CardId id, CardSide side)
     return cache;
 }
 
+using namespace achievements;
+
 enum class Navigation { Menu, Quit };
 
 class Console {
 public:
-    Console(std::istream& input, std::ostream& output) : in(input), out(output) {}
+    Console(std::istream& input, std::ostream& output, ProfileStore& store, AchievementProfile profile)
+        : in(input), out(output), store_(store),
+          tracker_(StandardAchievementFactory{}.createCatalog(), std::move(profile)) {}
+    void flush();
     void menu(std::uint32_t& seed, RuleConfig rules);
 
 private:
@@ -260,9 +267,71 @@ private:
     void setup(Game& game);
     void wait(const std::string& prompt);
 
+    void showAchievements();
+    void announce(const std::vector<UnlockNotice>& notices);
+    void sync(const Game& game) { announce(tracker_.observe(game)); }
+
     std::istream& in;
     std::ostream& out;
+    ProfileStore& store_;
+    AchievementTracker tracker_;
+    bool saveWarned_ = false;
 };
+
+const char* separator()
+{
+    return display::currentStyle() == display::Style::Ascii ? " - " : " — ";
+}
+
+void Console::flush()
+{
+    if (!tracker_.isDirty()) return;
+    const auto error = store_.save(serializeSnapshot(tracker_.profile().save()));
+    if (error.empty()) tracker_.consumeDirty();
+    else if (!saveWarned_) {
+        out << "Warning: could not save achievements (" << error << ").\n";
+        saveWarned_ = true;
+    }
+}
+
+void Console::announce(const std::vector<UnlockNotice>& notices)
+{
+    const bool color = display::currentStyle() == display::Style::Color;
+    for (const auto& item : notices) {
+        if (color) out << "\033[1;33m";
+        out << "[*] Achievement Unlocked: " << item.name << separator() << item.description;
+        if (color) out << "\033[0m";
+        out << '\n';
+    }
+    if (!notices.empty()) flush();
+}
+
+void Console::showAchievements()
+{
+    const auto& profile = tracker_.profile();
+    const auto& catalog = tracker_.catalog();
+    const auto count = std::count_if(catalog.begin(), catalog.end(),
+        [&](const auto& item) { return profile.isUnlocked(item.id()); });
+    out << "\nAchievements (" << count << "/" << catalog.size() << " unlocked)\n";
+    using Category = AchievementCategory;
+    for (auto group : {Category::Cumulative, Category::Milestone, Category::Situational}) {
+        if (group == Category::Cumulative) out << "[Cumulative]\n";
+        else if (group == Category::Milestone) out << "[Milestones]\n";
+        else out << "[Hidden / Situational]\n";
+        for (const auto& item : catalog) {
+            if (item.category() != group) continue;
+            const bool unlocked = profile.isUnlocked(item.id());
+            if (!unlocked && item.isHidden()) {
+                out << "[ ] ???" << separator() << "Hidden achievement\n";
+                continue;
+            }
+            out << (unlocked ? "[x] " : "[ ] ") << item.name() << separator() << item.description();
+            if (auto progress = item.progress(profile, {}))
+                out << " (" << progress->current << "/" << progress->target << ")";
+            out << '\n';
+        }
+    }
+}
 
 std::string Console::read(const std::string& prompt)
 {
@@ -279,7 +348,9 @@ bool Console::common(const std::string& line)
     std::istringstream command(line);
     std::string verb;
     command >> verb;
-    if (verb == "style") {
+    if (line == "ach" || line == "achievements") {
+        showAchievements();
+    } else if (verb == "style") {
         std::string name;
         std::getline(command, name);
         if (display::setStyleByName(name))
@@ -293,7 +364,8 @@ bool Console::common(const std::string& line)
                "p ID f|b X Y   Place directly (x right, y down)\n"
                "rest           End turn if no placement is legal\n"
                "Draw 1-6       Select a market source when prompted\n"
-               "boards | show or redraw | style color|unicode|ascii | help or ? | menu | q or quit\n";
+               "boards | show or redraw | style color|unicode|ascii | help or ? | menu | q or quit\n"
+               "ach or achievements - Show achievements\n";
     } else if (line == "menu" || line == "q" || line == "quit") {
         const bool menuRequested = line == "menu";
         const auto answer = lower(read(menuRequested ? "Return to main menu? [y/N] > " : "Quit game? [y/N] > "));
@@ -503,6 +575,7 @@ void Console::draw(Game& game)
         out << "You drew ";
         display::showCard(out, game.catalog().at(*action.card));
         out << '\n';
+        if (game.phase() != Phase::Finished) sync(game);
         if (!game.rival()) wait("Press Enter to end turn > ");
         return;
     }
@@ -510,6 +583,7 @@ void Console::draw(Game& game)
 
 void Console::play(Game& game)
 {
+    announce(tracker_.beginMatch(game));
     out << "First player: " << label(game.playerAt(game.firstPlayer())) << '\n';
     if (const auto* rival = game.rival()) {
         out << "Tybor difficulty: " << rival->difficultyLabel()
@@ -525,19 +599,26 @@ void Console::play(Game& game)
         case Phase::SetupStarter:
         case Phase::SetupObjective: setup(game); break;
         case Phase::Place: place(game); break;
-        case Phase::Draw: draw(game); break;
+        case Phase::Draw: draw(game); continue;
         case Phase::Rival: rivalTurn(out, game); break;
         case Phase::Finished:
             showResult(out, game);
+            sync(game);
+            if (!tracker_.matchUnlocks().empty()) {
+                out << "New achievements this game: " << tracker_.matchUnlocks().size() << '\n';
+                for (const auto& item : tracker_.matchUnlocks()) out << "- " << item.name << '\n';
+            }
+            flush();
             wait("Press Enter for main menu or q to quit > ");
             return;
         }
+        if (game.phase() != Phase::Finished) sync(game);
     }
 }
 
 void Console::menu(std::uint32_t& seed, RuleConfig rules)
 {
-    out << "\nCodex Naturalis v3.0.1\n1 vs Tybor (easy/standard/hard) | 2-4 local players | style color|unicode|ascii\n";
+    out << "\nCodex Naturalis v3.1\n1 vs Tybor (easy/standard/hard) | 2-4 local players | style color|unicode|ascii | ach\n";
     const auto line = lower(read("Players [1-4] (help/q) > "));
     if (line == "q" || line == "quit") throw Navigation::Quit;
     if (line == "menu" || common(line)) return;
@@ -567,11 +648,24 @@ void Console::menu(std::uint32_t& seed, RuleConfig rules)
 
 int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed, RuleConfig rules)
 {
-    Console console(input, output);
+    achievements::MemoryProfileStore store;
+    return runConsole(input, output, seed, store, rules);
+}
+
+int runConsole(std::istream& input, std::ostream& output, std::uint32_t seed,
+               achievements::ProfileStore& store, RuleConfig rules)
+{
+    const auto load = store.load();
+    achievements::AchievementProfile profile;
+    if (!load.error.empty())
+        output << "Warning: could not load achievements (" << load.error << "). Starting with an empty profile.\n";
+    else if (load.found) profile.restore(achievements::deserializeSnapshot(load.data));
+    Console console(input, output, store, std::move(profile));
     for (;;) {
         try {
             console.menu(seed, rules);
         } catch (Navigation destination) {
+            console.flush();
             if (destination == Navigation::Quit) return 0;
         }
     }

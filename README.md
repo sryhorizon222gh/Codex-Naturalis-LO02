@@ -1,4 +1,4 @@
-# Codex Naturalis v3.0.1
+# Codex Naturalis v3.1
 
 An LO02 console project for one player against Tybor or 2–4 players sharing a keyboard.
 The game uses C++17 and the standard library with no third-party dependencies.
@@ -16,10 +16,16 @@ cmake --build /tmp/codex-build
 ctest --test-dir /tmp/codex-build --output-on-failure
 ```
 
-With `BUILD_TESTING` enabled, CTest runs seven groups (`cards`, `board`, `objectives`, `market`,
-`game_flow`, `tybor_ai`, `console`). Run `codex_tests` with one group name or no arguments for all seven.
+With `BUILD_TESTING` enabled, CTest runs eight groups (`cards`, `board`, `objectives`, `market`,
+`game_flow`, `tybor_ai`, `console`, `achievements`). Run `codex_tests` with one group name or no arguments for all eight.
 
 - `--help` or `-h` prints usage. Options can appear in any order.
+- `--profile PATH` selects an achievement file. `--no-save` takes precedence and keeps
+  progress in memory for this session. All human seats share one profile.
+  The default file is `achievements.txt` in the following directory.
+  - Windows uses `%APPDATA%\CodexNaturalis`.
+  - macOS uses `~/Library/Application Support/CodexNaturalis`.
+  - Other systems use `$XDG_DATA_HOME/codex-naturalis` or `~/.local/share/codex-naturalis`.
 - `--seed` accepts 0 through 4294967295. Each new game increments the seed.
 - `--style color|unicode|ascii` overrides terminal detection. Otherwise `TERM=dumb` selects ASCII,
   a nonempty `NO_COLOR` selects plain Unicode, and supported interactive terminals use color.
@@ -42,6 +48,7 @@ and the Back has four kingdom corners. The compiled card table needs no external
 | `p ID f X Y` | Place directly. Use `b` for the back. Positive x goes right and positive y goes down. |
 | `rest` | End the turn when no placement is legal. |
 | `1`–`6` at the draw prompt | Take a visible card or draw from a deck. |
+| `ach` or `achievements` | Show progress toward 37 achievements. Hidden entries appear after unlocking. |
 | `boards` | Show public boards, symbols and scores. |
 | `show` or `redraw` | Refresh your turn. |
 | `style color`, `style unicode`, `style ascii` | Change rendering. |
@@ -49,6 +56,10 @@ and the Back has four kingdom corners. The compiled card table needs no external
 
 ## LO02 design and extensions
 
+- **Achievements** — `src/achievements/` observes `Game::events()` by polling. A Factory Method
+  builds the iterable catalog. Each achievement uses a Template Method with Strategy and
+  Composite rules. Profile snapshots (Memento) keep serialization independent of the
+  console's file and memory repositories.
 - **Encapsulation and iteration** — `Game` enforces setup, turn and end phases.
   `Board` provides a const iterator and previews. The console reads typed `GameEvent`
   records to reconstruct overlap order and explain rival moves.
@@ -70,4 +81,4 @@ python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
 The Python helper validates the source tree and stages files in a new or empty directory
-(default `Projet/Codex-Naturalis-V3.0.1`). It does not create the ZIP archive.
+(default `Projet/Codex-Naturalis-V3.1`). It does not create the ZIP archive.

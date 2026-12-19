@@ -1,3 +1,4 @@
+#include "console/profile_store.hpp"
 #include "fixtures.hpp"
 #include "console/console.hpp"
 
@@ -156,4 +157,42 @@ TEST(console, complete_transcripts)
         for (auto i : result.winners) winners += " | " + result.rows[i].name;
         EXPECT_TEXT(text, winners + "\n");
     }
+}
+
+TEST(console, achievements_across_sessions)
+{
+    achievements::MemoryProfileStore store;
+    CHECK(store.save("cards_played=9\n").empty());
+    auto session = [&](const std::string& script) {
+        std::istringstream in(script);
+        std::ostringstream out;
+        CHECK(runConsole(in, out, 7, store) == 0);
+        return out.str();
+    };
+    Game g(players(1), 7);
+    setup(g);
+    EXPECT_TEXT(session("style ascii\nach\n" + opening + direct(g) + "ach\n"),
+                "Achievements (0/37 unlocked)", "[ ] Scribe I - Play 10 cards (9/10)",
+                "[Milestones]", "[Hidden / Situational]", "[ ] ??? - Hidden achievement",
+                "Placed ", "[*] Achievement Unlocked: Scribe I - Play 10 cards", "Draw [1-6]",
+                "[x] Scribe I");
+    EXPECT_TEXT(session("achievements\nq\n"), "Achievements (1/37 unlocked)",
+                "[x] Scribe I - Play 10 cards (10/10)");
+}
+
+TEST(console, achievement_store_warnings)
+{
+    struct BrokenStore final : achievements::ProfileStore {
+        achievements::LoadResult load() const override { return {{}, false, "read failed"}; }
+        std::string save(std::string_view) override { return "write failed"; }
+    } store;
+    Game g(players(1), 7);
+    setup(g);
+    std::istringstream in(opening + direct(g) + "menu\ny\nq\n");
+    std::ostringstream out;
+    CHECK(runConsole(in, out, 7, store) == 0);
+    const auto text = out.str();
+    EXPECT_TEXT(text, "Warning: could not load achievements (read failed). Starting with an empty profile.",
+                "Warning: could not save achievements (write failed).");
+    CHECK(text.find("Warning: could not save") == text.rfind("Warning: could not save"));
 }

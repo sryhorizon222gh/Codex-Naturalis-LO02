@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CodexNaturalis VERSION 3.0.1 LANGUAGES CXX)
+project(CodexNaturalis VERSION 3.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,8 +27,18 @@ add_library(codex_core STATIC
 target_include_directories(codex_core PUBLIC src)
 enable_project_warnings(codex_core)
 
-add_library(codex_console STATIC src/console/display.cpp src/console/console.cpp)
-target_link_libraries(codex_console PUBLIC codex_core)
+add_library(codex_achievements STATIC
+    src/achievements/profile.cpp
+    src/achievements/achievement.cpp
+    src/achievements/factory.cpp
+    src/achievements/tracker.cpp
+)
+target_include_directories(codex_achievements PUBLIC src)
+target_link_libraries(codex_achievements PUBLIC codex_core)
+enable_project_warnings(codex_achievements)
+
+add_library(codex_console STATIC src/console/profile_store.cpp src/console/display.cpp src/console/console.cpp)
+target_link_libraries(codex_console PUBLIC codex_achievements)
 enable_project_warnings(codex_console)
 
 add_executable(codex_naturalis src/console/main.cpp)
@@ -41,7 +51,7 @@ if(BUILD_TESTING)
     add_executable(codex_tests ${test_sources})
     target_link_libraries(codex_tests PRIVATE codex_console)
     enable_project_warnings(codex_tests)
-    foreach(group cards board objectives market game_flow tybor_ai console)
+    foreach(group cards board objectives market game_flow tybor_ai console achievements)
         add_test(NAME ${group} COMMAND codex_tests ${group})
     endforeach()
 endif()
