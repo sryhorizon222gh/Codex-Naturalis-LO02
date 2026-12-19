@@ -10,7 +10,7 @@ AchievementTracker::AchievementTracker(AchievementCatalog catalog, AchievementPr
 bool AchievementTracker::isDirty() const
 {
     if (saved_.unlocked != profile_.unlocked()) return true;
-    for (int i = 0; i <= static_cast<int>(StatKey::TyborWinsHard); ++i) {
+    for (int i = 0; i < static_cast<int>(StatKey::Count); ++i) {
         const auto key = static_cast<StatKey>(i);
         const auto it = saved_.stats.find(key);
         if (profile_.stat(key) != (it == saved_.stats.end() ? 0 : it->second)) return true;
@@ -66,13 +66,31 @@ void AchievementTracker::resync(const Game& game, std::size_t committedEvents, b
     match_.reset();
 }
 
-std::vector<UnlockNotice> AchievementTracker::observe(const Game& game)
+std::vector<UnlockNotice> AchievementTracker::observe(const Game& game, bool allowCumulative)
 {
-    if (runningScore_.empty()) return beginMatch(game);
+    if (runningScore_.empty()) {
+        if (allowCumulative) return beginMatch(game);
+        resync(game, 0);
+    }
     const auto& events = game.events();
-    while (cursor_ < events.size()) process(game, events[cursor_++]);
-    // Game::place emits the complete placement before returning.
-    flushPending(game.catalog());
+    {
+        struct BranchProfile {
+            AchievementProfile& live;
+            AchievementProfile*& real;
+            AchievementProfile scratch;
+            ~BranchProfile() {
+                if (real) std::swap(live, *real);
+                real = nullptr;
+            }
+        } guard{profile_, finishProfile_, {}};
+        if (!allowCumulative) {
+            std::swap(profile_, guard.scratch);
+            finishProfile_ = &guard.scratch;
+        }
+        while (cursor_ < events.size()) process(game, events[cursor_++]);
+        // Game::place emits the complete placement before returning.
+        flushPending(game.catalog());
+    }
     std::vector<UnlockNotice> notices;
     for (const auto& item : catalog_) {
         if (item.evaluate(profile_, match_))
@@ -173,7 +191,11 @@ void AchievementTracker::process(const Game& game, const GameEvent& event)
         if (end->reason == EndReason::EmptyDecks) match_.setFlag("empty_shelves");
     } else if (std::holds_alternative<GameFinished>(event) && !finished_) {
         finished_ = true;
-        if (game.result()) finish(game, *game.result());
+        if (game.result()) {
+            if (finishProfile_) std::swap(profile_, *finishProfile_);
+            finish(game, *game.result());
+            if (finishProfile_) std::swap(profile_, *finishProfile_);
+        }
     }
 }
 
@@ -210,7 +232,7 @@ void AchievementTracker::finish(const Game& game, const GameResult& result)
         }
     }
     if (humanWon) profile_.addStat(StatKey::GamesWon);
-    if (game.rival()) {
+    if (game.rival() && game.rival()->name() == "Tybor") {
         if (humanWon) {
             constexpr StatKey wins[] = {StatKey::TyborWinsEasy, StatKey::TyborWinsStandard, StatKey::TyborWinsHard};
             profile_.addStat(wins[static_cast<unsigned>(game.rules().rivalDifficulty)]);

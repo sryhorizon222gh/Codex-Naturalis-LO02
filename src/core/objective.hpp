@@ -18,6 +18,8 @@ int maxDisjointMatches(const std::vector<PatternMatch>& matches);
 class Objective {
 public:
     Objective(ObjectiveId, std::string name, std::string description, int points);
+    using Pattern = std::vector<std::pair<Coord, Kingdom>>;
+    virtual const Pattern& pattern() const;
     virtual ~Objective() = default;
     Objective(const Objective&) = delete;
     Objective& operator=(const Objective&) = delete;
@@ -42,7 +44,7 @@ private:
 
 class PatternObjective : public Objective {
 public:
-    using Pattern = std::vector<std::pair<Coord, Kingdom>>;
+    const Pattern& pattern() const override { return offsets_; }
     PatternObjective(ObjectiveId, std::string, std::string, int points, Pattern);
     int countMatches(const Board&, const CardCatalog&) const override;
 

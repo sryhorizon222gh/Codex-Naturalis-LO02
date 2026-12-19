@@ -16,7 +16,7 @@ public:
     explicit AchievementTracker(AchievementCatalog catalog = StandardAchievementFactory{}.createCatalog(),
                                 AchievementProfile profile = {});
     std::vector<UnlockNotice> beginMatch(const Game&);
-    std::vector<UnlockNotice> observe(const Game&);
+    std::vector<UnlockNotice> observe(const Game&, bool allowCumulative = true);
     void resync(const Game& game, std::size_t committedEvents, bool clearMatchUnlocks = false);
     bool isDirty() const;
     bool consumeDirty();
@@ -45,6 +45,7 @@ private:
 
     AchievementCatalog catalog_;
     AchievementProfile profile_;
+    AchievementProfile* finishProfile_ = nullptr;
     ProfileSnapshot saved_;
     MatchStats match_;
     std::vector<UnlockNotice> matchUnlocks_;

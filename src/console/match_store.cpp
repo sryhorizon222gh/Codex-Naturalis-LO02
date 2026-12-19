@@ -32,11 +32,31 @@ std::string MemoryMatchStore::save(std::string_view name, std::string_view data)
     return {};
 }
 
+std::string MemoryMatchStore::remove(std::string_view name)
+{
+    if (!isValidSaveName(name)) return "invalid save name";
+    return saves_.erase(std::string(name)) ? "" : "save not found";
+}
+
 SaveListResult MemoryMatchStore::list() const
 {
     SaveListResult result;
     for (const auto& entry : saves_) result.names.push_back(entry.first);
     return result;
+}
+
+std::string FileMatchStore::remove(std::string_view name)
+{
+    if (!isValidSaveName(name)) return "invalid save name";
+    const auto target = directory_ / (std::string(name) + ".txt");
+    std::error_code ec;
+    const auto st = fs::symlink_status(target, ec);
+    if (st.type() == fs::file_type::not_found) return "save not found";
+    if (ec) return ec.message();
+    if (fs::is_symlink(st)) return "save is a symbolic link";
+    if (!fs::is_regular_file(st)) return "save is not a regular file";
+    if (!fs::remove(target, ec)) return ec ? ec.message() : "save not found";
+    return {};
 }
 
 SaveListResult FileMatchStore::list() const
@@ -50,7 +70,7 @@ SaveListResult FileMatchStore::list() const
         const auto status = it->symlink_status(ec);
         if (ec) break;
         if (!fs::is_regular_file(status)) continue;
-        const auto stem = it->path().stem().u8string();
+        const auto stem = it->path().stem().string();
         if (isValidSaveName(stem)) result.names.push_back(stem);
     }
     if (ec) return {{}, ec.message()};

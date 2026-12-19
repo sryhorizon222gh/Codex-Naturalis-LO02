@@ -168,6 +168,9 @@ public:
     std::size_t actionCount() const { return actions_.size(); }
     std::size_t committedCursor() const { return committedCursor_; }
     std::size_t committedEventCount() const { return committedEvents_; }
+    bool hasPendingBranch() const { return branchEventStart_ < committedEvents_; }
+    std::size_t branchEventStart() const { return branchEventStart_; }
+    void clearPendingBranch() { branchEventStart_ = committedEvents_; }
     bool hasUncommittedActions() const { return cursor_ > committedCursor_; }
     bool undoAllowed() const { return config_.undoAllowed; }
     const MatchCommand& actionAt(std::size_t i) const { return *actions_.at(i); }
@@ -181,6 +184,7 @@ private:
     std::uint32_t seed_;
     std::unique_ptr<Game> game_;
     std::vector<std::unique_ptr<MatchCommand>> actions_;
+    std::size_t branchEventStart_ = 0;
     std::size_t cursor_ = 0, committedCursor_ = 0, committedEvents_ = 0, revision_ = 0;
 };
 

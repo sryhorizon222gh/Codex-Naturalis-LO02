@@ -15,7 +15,11 @@ std::string MemoryProfileStore::save(std::string_view data)
 LoadResult FileProfileStore::load() const
 {
     std::error_code ec;
-    if (!fs::exists(path_, ec)) return {{}, false, ec ? ec.message() : ""};
+    const auto st = fs::symlink_status(path_, ec);
+    if (fs::is_symlink(st)) return {{}, false, "profile is a symbolic link"};
+    if (st.type() == fs::file_type::not_found) ec.clear();
+    if (!fs::exists(st)) return {{}, false, ec ? ec.message() : ""};
+    if (!fs::is_regular_file(st)) return {{}, false, "profile is not a regular file"};
     std::ifstream in(path_, std::ios::binary);
     if (!in) return {{}, false, "cannot open profile"};
     std::string data;
@@ -34,6 +38,7 @@ std::string FileProfileStore::save(std::string_view data)
     const auto parent = path_.parent_path();
     if (!parent.empty()) fs::create_directories(parent, ec);
     if (ec) return ec.message();
+    if (fs::is_symlink(path_, ec)) return "profile is a symbolic link";
     if (fs::is_directory(path_, ec)) return "profile path is a directory";
 
     auto tmp = path_;
@@ -53,7 +58,7 @@ std::string FileProfileStore::save(std::string_view data)
         return "cannot write temporary profile";
     }
     fs::rename(tmp, path_, ec);
-    if (ec && fs::is_regular_file(path_, cleanup)) {
+    if (ec && fs::is_regular_file(fs::symlink_status(path_, cleanup))) {
         fs::remove(path_, cleanup);
         if (!cleanup) fs::rename(tmp, path_, ec);
     }

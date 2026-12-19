@@ -6,6 +6,7 @@
 #include <random>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 
 namespace codex {
 
@@ -20,8 +21,14 @@ int PlayerResult::total() const { return immediateScore + objectivePoints(); }
 
 namespace {
 
-void validatePlayers(std::vector<PlayerConfig>& players, bool solo, int triggerScore)
+void validatePlayers(std::vector<PlayerConfig>& players, std::optional<std::string_view> rivalName, int triggerScore)
 {
+    const bool solo = rivalName.has_value();
+    const auto nonSpace = [](unsigned char c) { return !std::isspace(c); };
+    std::string reserved(rivalName.value_or(""));
+    reserved.erase(reserved.begin(), std::find_if(reserved.begin(), reserved.end(), nonSpace));
+    reserved.erase(std::find_if(reserved.rbegin(), reserved.rend(), nonSpace).base(), reserved.end());
+    for (auto& c : reserved) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     if (players.empty() || players.size() > 4 || solo != (players.size() == 1) || triggerScore < 1) {
         throw std::invalid_argument("Invalid player count, rival or score target.");
     }
@@ -29,12 +36,11 @@ void validatePlayers(std::vector<PlayerConfig>& players, bool solo, int triggerS
     std::set<PawnColor> colors;
     for (auto& player : players) {
         auto& name = player.name;
-        const auto nonSpace = [](unsigned char c) { return !std::isspace(c); };
         name.erase(name.begin(), std::find_if(name.begin(), name.end(), nonSpace));
         name.erase(std::find_if(name.rbegin(), name.rend(), nonSpace).base(), name.end());
         std::string key = name;
         for (auto& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        if (key.empty() || (solo && key == "tybor") || !names.insert(key).second ||
+        if (key.empty() || (solo && !reserved.empty() && key == reserved) || !names.insert(key).second ||
             player.color < PawnColor::Red || player.color > PawnColor::Yellow ||
             !colors.insert(player.color).second) {
             throw std::invalid_argument("Invalid or duplicate player name or color.");
@@ -57,7 +63,7 @@ Game::Game(CardCatalog cards, ObjectiveCatalog objectives, std::vector<PlayerCon
            std::uint32_t seed, RuleConfig rules)
     : catalog_(std::move(cards)), objectives_(std::move(objectives)), rival_(std::move(rival)),
       market_(catalog_, [&] {
-          validatePlayers(players, rival_ != nullptr, rules.triggerScore);
+          validatePlayers(players, rival_ ? std::optional<std::string_view>(rival_->name()) : std::nullopt, rules.triggerScore);
           auto order = decks ? std::move(*decks) : shuffledDeckOrder(catalog_, seed);
           if (rival_) {
               Market::validate(catalog_, order);
@@ -76,9 +82,9 @@ Game::Game(CardCatalog cards, ObjectiveCatalog objectives, std::vector<PlayerCon
         throw std::invalid_argument("Insufficient cards or objectives for setup.");
     }
     std::mt19937 random(seed ^ 0x9e3779b9U);
-    std::shuffle(starters.begin(), starters.end(), random);
-    std::shuffle(objectiveOrder_.begin(), objectiveOrder_.end(), random);
-    first_ = std::uniform_int_distribution<std::size_t>(0, count - 1)(random);
+    portableShuffle(starters, random);
+    portableShuffle(objectiveOrder_, random);
+    first_ = nextIndex(random, count);
     for (std::size_t i = 0; i < count; ++i) {
         players_.emplace_back(std::move(players[i]), starters[i]);
     }

@@ -24,6 +24,7 @@ public:
     virtual std::vector<RivalMove> takeTurn(const CardCatalog&, Market&, const ObjectiveCatalog&,
                                             const std::vector<ObjectiveId>&) = 0;
     virtual int score() const = 0;
+    virtual std::size_t startingResourceCount() const { return 0; }
     virtual int startingScore() const = 0;
     virtual const ResourceBag& resources() const = 0;
     virtual const std::vector<CardId>& draftedCards() const = 0;
@@ -39,6 +40,7 @@ public:
     std::vector<RivalMove> takeTurn(const CardCatalog&, Market&, const ObjectiveCatalog&,
                                     const std::vector<ObjectiveId>&) override;
     int score() const override { return score_; }
+    std::size_t startingResourceCount() const override { return difficulty_ == RivalDifficulty::Easy ? 2U : 4U; }
     int startingScore() const override { return difficulty_ == RivalDifficulty::Hard ? 4 : 0; }
     const ResourceBag& resources() const override { return resources_; }
     const std::vector<CardId>& draftedCards() const override { return drafted_; }

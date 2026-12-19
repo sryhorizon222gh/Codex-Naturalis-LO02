@@ -1,4 +1,11 @@
+#include "achievements/tracker.hpp"
+#include <sstream>
 #include "fixtures.hpp"
+
+namespace codex {
+void showResult(std::ostream&, const Game&);
+void rivalTurn(std::ostream&, const Game&, std::size_t);
+}
 
 using namespace test;
 using Level = RivalDifficulty;
@@ -37,6 +44,11 @@ TEST(tybor_ai, priorities)
         CHECK(!moves.front().points && ai.draftedCards().back() == moves.front().cardId);
     };
     choose(50, 95, Decision::FivePoint);
+    ResourceBag cost;
+    cost.add(Symbol::Plant, 6);
+    c.add(std::make_unique<GoldCard>(200, "Six", Kingdom::Plant, Face{}, Face{},
+                                     cost, std::make_unique<FlatBonus>(6)));
+    choose(200, 95, Decision::FivePoint);
     choose(41, 95, Decision::ObjectiveMatch);
     choose(41, 102, Decision::ObjectiveMatch);
     choose(41, 87, Decision::ObjectiveMatch);
@@ -67,6 +79,8 @@ TEST(tybor_ai, printed_only)
 
 namespace {
 struct StubRivalStrategy final : RivalStrategy {
+    bool deck = false;
+    bool winTie = false;
     bool prepared = false;
     int turns = 0;
     int points = 0;
@@ -82,6 +96,7 @@ struct StubRivalStrategy final : RivalStrategy {
                                     const std::vector<int>&) override
     {
         ++turns;
+        if (deck) return {{DrawSource::ResourceDeck, 11, {}, 2}};
         return {};
     }
     int score() const override { ++reads; return points; }
@@ -91,11 +106,11 @@ struct StubRivalStrategy final : RivalStrategy {
     bool winsTie(int human, int opponent) const override
     {
         compared = human == 0 && opponent == 0;
-        return false;
+        return winTie;
     }
 };
 
-Game solo(std::unique_ptr<RivalStrategy> rival, bool freeGold = false)
+Game solo(std::unique_ptr<RivalStrategy> rival, bool freeGold = false, std::string name = "P0")
 {
     auto c = StandardCardFactory{}.createCatalog();
     DeckOrder decks{{1,2,3,4,5,11,21,31}, {41,42,43}};
@@ -110,7 +125,7 @@ Game solo(std::unique_ptr<RivalStrategy> rival, bool freeGold = false)
     ObjectiveCatalog goals;
     for (int i = 1; i <= 4; ++i)
         goals.add(std::make_unique<SymbolCountObjective>(i, Symbol::Quill, 100));
-    return Game(std::move(c), std::move(goals), players(1), decks, std::move(rival), 7);
+    return Game(std::move(c), std::move(goals), {{name, PawnColor::Red}}, decks, std::move(rival), 7);
 }
 }  // namespace
 
@@ -118,12 +133,41 @@ TEST(tybor_ai, custom_rival)
 {
     auto stub = std::make_unique<StubRivalStrategy>();
     auto* observer = stub.get();
+    THROWS(std::invalid_argument, solo(std::make_unique<StubRivalStrategy>(), false, " Guest "));
     auto g = solo(std::move(stub));
     CHECK(observer->prepared);
     setup(g);
     finish(g);
     CHECK(observer->turns == g.round() && observer->reads > 0 && observer->compared);
     CHECK(g.result()->decidedByTieBreaker && g.result()->winners == std::vector<std::size_t>{0});
+
+    achievements::AchievementTracker tracker;
+    tracker.beginMatch(g);
+    CHECK(tracker.profile().stat(achievements::StatKey::TyborWinsStandard) == 0);
+    std::ostringstream result;
+    showResult(result, g);
+    CHECK(result.str().find("P0 wins ties.") != std::string::npos);
+
+    auto tied = std::make_unique<StubRivalStrategy>();
+    tied->winTie = true;
+    auto loss = solo(std::move(tied), false, "Tybor");
+    setup(loss);
+    finish(loss);
+    CHECK(loss.result()->decidedByTieBreaker && loss.result()->winners.front() == 1);
+    tracker.beginMatch(loss);
+    CHECK(!tracker.profile().isUnlocked("monks_privilege"));
+
+    auto hidden = std::make_unique<StubRivalStrategy>();
+    hidden->deck = true;
+    auto draw = solo(std::move(hidden));
+    setup(draw);
+    while (draw.phase() != Phase::Rival) advance(draw);
+    auto start = draw.events().size();
+    CHECK(draw.playRival());
+    std::ostringstream echo;
+    rivalTurn(echo, draw, start);
+    CHECK(echo.str().find("Guest drew a hidden card from ") == 0);
+    CHECK(echo.str().find("+2 pts") != std::string::npos && echo.str().find("rested") == std::string::npos);
 
     auto stronger = std::make_unique<StubRivalStrategy>();
     stronger->points = 5;
@@ -171,4 +215,14 @@ TEST(tybor_ai, full_solo_games)
             CHECK(!r.sharedVictory && r.decidedByTieBreaker == (r.rows[0].total() == r.rows[1].total()));
         }
     }
+}
+
+TEST(tybor_ai, portable_shuffle)
+{
+    auto order = shuffledDeckOrder(StandardCardFactory{}.createCatalog(), 42);
+    order.resource.resize(5);
+    order.gold.resize(5);
+    CHECK(order.resource == std::vector<int>({15, 28, 20, 16, 21}));
+    CHECK(order.gold == std::vector<int>({77, 65, 72, 57, 47}));
+    CHECK(Game(players(4), 42).firstPlayer() == 1);
 }

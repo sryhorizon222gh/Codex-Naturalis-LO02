@@ -1,4 +1,4 @@
-# Codex Naturalis v3.2
+# Codex Naturalis v3.2.1
 
 An LO02 console project for one player against Tybor or 2–4 players sharing a keyboard.
 The game uses C++17 and the standard library with no third-party dependencies.
@@ -54,12 +54,12 @@ and the Back has four kingdom corners. The compiled card table needs no external
 | `p #1` or `p 1` | Use spot 1 from the latest preview this turn. |
 | `p ID f X Y` | Place directly. Use `b` for the back. Positive x goes right and positive y goes down. |
 | `undo` / `redo` | Step backward or forward through play. |
-| `save [name]` / `load [name]` / `saves` | Save, resume or list matches. The default slot is `quicksave`. |
-| `replay [name]` | Inspect a save or the current match. Use `n`, `p`, `g N`, `log` and `q` to return. |
+| `save [name]` / `load [name]` / `saves` / `delete <name>` | Save, resume, list or delete matches. The default slot is `quicksave`. |
+| `replay [name]` | Inspect a save or the current match (also available after a match ends). Use `n`, `p`, `g N`, `log` and `q` to return. |
 | `rest` | End the turn when no placement is legal. |
-| `1`–`6` at the draw prompt | Take a visible card or draw from a deck. |
+| `1`–`6` at the draw prompt | Take a visible card or draw from a deck (`boards`, `hand`, `goals`, `show` also work here). |
 | `ach` or `achievements` | Show progress toward 37 achievements. Hidden entries appear after unlocking. |
-| `boards` | Show public boards, symbols and scores. |
+| `boards` / `hand` / `goals` | Show public boards, your hand, or objectives with mini ASCII pattern diagrams. |
 | `show` or `redraw` | Refresh your turn. |
 | `style color`, `style unicode`, `style ascii` | Change rendering. |
 | `help` or `?`, `menu`, `q` or `quit` | Show commands, return to the menu or quit. |
@@ -94,4 +94,4 @@ python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
 The Python helper validates the source tree and stages files in a new or empty directory
-(default `Projet/Codex-Naturalis-V3.2`). It does not create the ZIP archive.
+(default `Projet/Codex-Naturalis-V3.2.1`). It does not create the ZIP archive.

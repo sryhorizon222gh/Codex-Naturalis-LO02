@@ -89,7 +89,7 @@ std::string RestCommand::serialize() const
 
 std::string RivalTurnCommand::describe(const std::vector<PlayerConfig>&) const
 {
-    return "Tybor took turn";
+    return "Rival took turn";
 }
 
 std::string RivalTurnCommand::serialize() const
@@ -138,7 +138,11 @@ std::unique_ptr<MatchCommand> parseAction(View text)
     if (type == "rest") return std::make_unique<RestCommand>(number<std::size_t>(text));
     auto seat = number<std::size_t>(take(text, ' '));
     if (type == "starter") return std::make_unique<ChooseStarterCommand>(seat, sideFrom(text));
-    if (type == "objective") return std::make_unique<ChooseObjectiveCommand>(seat, boolean(text) ? 1U : 0U);
+    if (type == "objective") {
+        const auto choice = number<std::size_t>(text);
+        if (choice >= RuleConfig::kOfferedObjectives) throw std::invalid_argument("Invalid objective choice.");
+        return std::make_unique<ChooseObjectiveCommand>(seat, choice);
+    }
     if (type == "place") {
         auto card = number<CardId>(take(text, ' '));
         auto side = sideFrom(take(text, ' '));
@@ -283,6 +287,7 @@ void MatchSession::rebuild(std::size_t target)
     game_ = std::move(fresh);
     cursor_ = target;
     committedEvents_ = events;
+    branchEventStart_ = committedEvents_;
 }
 
 SessionLoadResult MatchSession::fromRecord(MatchRecord record)
@@ -326,6 +331,7 @@ MatchSession MatchSession::clone() const
 ActionResult MatchSession::execute(std::unique_ptr<MatchCommand> command)
 {
     if (!command) return ActionResult::fail("Missing command.");
+    const auto prevEvents = game_->events().size();
     auto result = command->execute(*game_);
     if (!result) return result;
     actions_.resize(cursor_);
@@ -334,6 +340,7 @@ ActionResult MatchSession::execute(std::unique_ptr<MatchCommand> command)
     // A branch can replace an action already counted in the persistent profile.
     if (cursor_ <= committedCursor_) {
         committedEvents_ = game_->events().size();
+        branchEventStart_ = prevEvents;
         ++revision_;
     }
     return result;
@@ -379,7 +386,10 @@ bool MatchSession::seek(std::size_t target)
 void MatchSession::markCommitted()
 {
     committedCursor_ = std::max(cursor_, committedCursor_);
-    if (cursor_ == committedCursor_) committedEvents_ = game_->events().size();
+    if (cursor_ == committedCursor_) {
+        committedEvents_ = game_->events().size();
+        clearPendingBranch();
+    }
 }
 
 }  // namespace codex::session

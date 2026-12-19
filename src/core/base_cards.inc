@@ -1,4 +1,4 @@
-// Local reference data.json, mechanics only. NW NE SE SW. See base.cpp for symbol order.
+// Local reference data.json, mechanics only. NW NE SE SW. See types.hpp for symbol order.
     {1,2,"2782","7777","","0000",0,8},
     {2,2,"2278","7777","","0000",0,8},
     {3,2,"7822","7777","","0000",0,8},

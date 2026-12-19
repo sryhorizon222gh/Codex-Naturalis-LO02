@@ -47,6 +47,12 @@ Objective::Objective(ObjectiveId id, std::string name, std::string description, 
     if (points <= 0) throw std::invalid_argument("Invalid objective points.");
 }
 
+const Objective::Pattern& Objective::pattern() const
+{
+    static const Pattern empty;
+    return empty;
+}
+
 PatternObjective::PatternObjective(ObjectiveId id, std::string name, std::string description,
                                    int points, Pattern pattern)
     : Objective(id, std::move(name), std::move(description), points), offsets_(std::move(pattern))

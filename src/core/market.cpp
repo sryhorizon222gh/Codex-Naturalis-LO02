@@ -25,8 +25,8 @@ DeckOrder shuffledDeckOrder(const CardCatalog& catalog, std::uint32_t seed)
 {
     DeckOrder order{catalog.ids(CardCategory::Resource), catalog.ids(CardCategory::Gold)};
     std::mt19937 random(seed);
-    std::shuffle(order.resource.begin(), order.resource.end(), random);
-    std::shuffle(order.gold.begin(), order.gold.end(), random);
+    portableShuffle(order.resource, random);
+    portableShuffle(order.gold, random);
     return order;
 }
 

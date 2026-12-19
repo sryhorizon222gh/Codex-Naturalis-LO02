@@ -31,7 +31,7 @@ void TyborAI::prepare(const CardCatalog& cards, DeckOrder& decks)
     resources_ = {};
     drafted_.clear();
     score_ = startingScore();
-    const auto needed = difficulty_ == RivalDifficulty::Easy ? 2U : 4U;
+    const auto needed = startingResourceCount();
     auto& deck = decks.resource;
     while (drafted_.size() < needed) {
         const auto found = std::find_if(deck.rbegin(), deck.rend(), [&](CardId id) {
@@ -63,7 +63,7 @@ std::vector<RivalMove> TyborAI::takeTurn(const CardCatalog& cards, Market& marke
             if (resources_.contains(card.cost(CardSide::Front))) {
                 decision = RivalDecision::Score;
                 points = printed;
-            } else if (printed == 5) {
+            } else if (printed >= 5) {
                 decision = RivalDecision::FivePoint;
             } else if (playable && std::any_of(publicIds.begin(), publicIds.end(), [&](auto goal) {
                 return objectives.at(goal).matchesCardHint(*playable);

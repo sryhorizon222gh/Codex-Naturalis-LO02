@@ -22,7 +22,7 @@ constexpr const char* keys[] = {
     "tybor_wins_standard",
     "tybor_wins_hard"
 };
-static_assert(std::size(keys) == static_cast<unsigned>(StatKey::TyborWinsHard) + 1);
+static_assert(std::size(keys) == static_cast<std::size_t>(StatKey::Count));
 
 std::string_view take(std::string_view& text, char delimiter)
 {
@@ -80,6 +80,42 @@ std::string serializeSnapshot(const ProfileSnapshot& snapshot)
         text += id;
     }
     return text + "\n";
+}
+
+ProfileParseResult parseSnapshot(std::string_view text)
+{
+    ProfileSnapshot snapshot;
+    bool versionSeen = false;
+    while (!text.empty()) {
+        auto line = take(text, '\n');
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        if (line.empty() || line.front() == '#') continue;
+        if (line.find('=') == line.npos) return {{}, "missing '=' in profile"};
+        const auto key = take(line, '=');
+        if (line.find('=') != line.npos) return {{}, "multiple '=' in profile line"};
+        if (key == "unlocked") {
+            while (!line.empty()) {
+                const auto id = take(line, ',');
+                if (!id.empty()) snapshot.unlocked.emplace(id);
+            }
+            continue;
+        }
+        int value = 0;
+        const auto end = line.data() + line.size();
+        const auto parsed = std::from_chars(line.data(), end, value);
+        const bool valid = parsed.ec == std::errc{} && parsed.ptr == end;
+        if (key == "version") {
+            if (versionSeen) return {{}, "duplicate profile version"};
+            if (!valid || value != 1) return {{}, "unsupported profile version"};
+            versionSeen = true;
+        } else {
+            const auto stat = statKeyFrom(key);
+            if (!stat) return {{}, "unknown profile key"};
+            if (!valid || value < 0) return {{}, "invalid profile stat"};
+            snapshot.stats[*stat] = value;
+        }
+    }
+    return {std::move(snapshot), {}};
 }
 
 ProfileSnapshot deserializeSnapshot(std::string_view text)

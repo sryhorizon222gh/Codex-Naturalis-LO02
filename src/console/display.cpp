@@ -62,6 +62,38 @@ struct Cell {
 
 }  // namespace
 
+void showPattern(std::ostream& output, const std::vector<std::pair<Coord, Kingdom>>& pattern,
+                 Style style)
+{
+    if (pattern.empty()) return;
+    const auto first = pattern.front().first;
+    int minX = first.x, maxX = first.x, minY = first.y, maxY = first.y;
+    for (const auto& entry : pattern) {
+        minX = std::min(minX, entry.first.x);
+        maxX = std::max(maxX, entry.first.x);
+        minY = std::min(minY, entry.first.y);
+        maxY = std::max(maxY, entry.first.y);
+    }
+    for (int y = minY; y <= maxY; ++y) {
+        if (std::none_of(pattern.begin(), pattern.end(),
+                         [y](const auto& entry) { return entry.first.y == y; })) continue;
+        output << "    ";
+        for (int x = minX; x <= maxX; ++x) {
+            if (x != minX) output << ' ';
+            const auto it = std::find_if(pattern.begin(), pattern.end(),
+                [x, y](const auto& entry) { return entry.first == Coord{x, y}; });
+            if (it == pattern.end()) output << '.';
+            else {
+                const auto symbol = toSymbol(it->second);
+                if (style == Style::Color) output << symbolColor(symbol);
+                output << symbolGlyph(symbol);
+                if (style == Style::Color) output << kReset;
+            }
+        }
+        output << '\n';
+    }
+}
+
 Style& currentStyle()
 {
     static Style style = Style::Ascii;
@@ -240,7 +272,14 @@ void showBoard2D(std::ostream& output, const CardCatalog& catalog,
         const int symbolRow = gy + (wide ? 3 : 2);
         const int coordRow = gy + (wide ? 2 : 3);
         const auto& csyms = f.centerSymbols;
-        if (csyms.size() <= 7) {
+        if (csyms.empty() && t.side == CardSide::Front && card.kingdom()) {
+            const auto symbol = toSymbol(*card.kingdom());
+            const int sx = gx + (kW - 3) / 2;
+            const auto color = col ? symbolColor(symbol) : nullptr;
+            at(sx, symbolRow) = {"[", color};
+            at(sx + 1, symbolRow) = {std::string(1, symbolGlyph(symbol)), color};
+            at(sx + 2, symbolRow) = {"]", color};
+        } else if (csyms.size() <= 7) {
             const int sx = gx + (kW - static_cast<int>(csyms.size())) / 2;
             for (std::size_t k = 0; k < csyms.size(); ++k) {
                 at(sx + static_cast<int>(k), symbolRow) = {
@@ -283,8 +322,11 @@ void showBoard2D(std::ostream& output, const CardCatalog& catalog,
 
 void showLegend(std::ostream& output, Style style)
 {
-    output << "  Legend: P=Plant A=Animal F=Fungi I=Insect | Q=Quill K=Inkwell M=Manuscript"
-           << " | .=empty x=hidden | " << (style == Style::Ascii ? "==Gold" : "═Gold") << '\n';
+    output << "  Legend: " << (style == Style::Color
+        ? "P=Plant(grn) A=Animal(cyn) F=Fungi(red) I=Insect(mag)"
+        : "P=Plant A=Animal F=Fungi I=Insect")
+           << " | Q=Quill K=Inkwell M=Manuscript"
+           << " | .=empty x=hidden | " << (style == Style::Ascii ? "==Gold" : "═Gold") << " | [X]=front kingdom" << '\n';
 }
 
 }  // namespace codex::display

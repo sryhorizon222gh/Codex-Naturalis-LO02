@@ -19,6 +19,8 @@ struct PlacedTile {
 };
 
 Style& currentStyle();
+void showPattern(std::ostream& output, const std::vector<std::pair<Coord, Kingdom>>& pattern,
+                 Style style = currentStyle());
 bool setStyleByName(std::string_view name);
 
 const char* styleName(Style);

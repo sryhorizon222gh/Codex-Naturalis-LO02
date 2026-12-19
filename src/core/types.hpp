@@ -2,13 +2,32 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <optional>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace codex {
+
+inline std::size_t nextIndex(std::mt19937& rng, std::size_t bound)
+{
+    if (bound <= 1) return 0;
+    const auto limit = static_cast<std::uint32_t>(bound);
+    const auto threshold = (0U - limit) % limit;
+    auto value = rng();
+    while (value < threshold) value = rng();
+    return value % limit;
+}
+
+template<class T>
+void portableShuffle(std::vector<T>& items, std::mt19937& rng)
+{
+    for (std::size_t i = items.size(); i > 1; --i)
+        std::swap(items[i - 1], items[nextIndex(rng, i)]);
+}
 
 using CardId = int;
 using ObjectiveId = int;

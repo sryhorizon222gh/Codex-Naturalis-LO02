@@ -34,6 +34,11 @@ void exercise(MatchStore& store)
     CHECK(!store.load("missing").found);
     CHECK(store.save("../x", "bad") == "invalid save name");
     CHECK(store.load("nul").error == "invalid save name");
+    CHECK(store.remove("../x") == "invalid save name");
+    CHECK(store.remove("missing") == "save not found");
+    CHECK(store.save("temp", "data").empty());
+    CHECK(store.remove("temp").empty());
+    CHECK(!store.load("temp").found);
     CHECK(store.save("z", "first").empty());
     CHECK(store.save("z", "second").empty());
     CHECK(store.load("z").data == "second");
@@ -47,11 +52,11 @@ struct ConsoleTest {
     achievements::MemoryProfileStore profile;
     MemoryMatchStore saves;
 
-    std::string run(const std::string& script)
+    std::string run(const std::string& script, int seed = 7)
     {
         std::istringstream in(script);
         std::ostringstream out;
-        CHECK(runConsole(in, out, 7, profile, saves) == 0);
+        CHECK(runConsole(in, out, seed, profile, saves) == 0);
         return out.str();
     }
 };
@@ -107,7 +112,7 @@ TEST(saves, names_and_repositories)
 TEST(saves, resume_and_replace)
 {
     ConsoleTest app;
-    CHECK(app.run(local + "saves\n").find("team | chronicles | 2p | step 1/1") != std::string::npos);
+    CHECK(app.run(local + "saves\n").find("team | A, B | chronicles | 2p | step 1/1") != std::string::npos);
     const auto restored = app.run("load team\nundo\n");
     CHECK(restored.find("Rules: target 6 | final draw off | expansion Forest Chronicles") != std::string::npos);
     CHECK(restored.find("Undo/redo is disabled") != std::string::npos);
@@ -116,7 +121,16 @@ TEST(saves, resume_and_replace)
     CHECK(text.find("Save 'missing' not found") != std::string::npos);
     CHECK(text.find("Could not load match 'broken'") != std::string::npos);
     CHECK(text.find("Undo/redo is disabled") != std::string::npos);
-    CHECK(app.run("saves\n").find("quicksave | standard | 1p | step 2/2") != std::string::npos);
+    CHECK(app.run("saves\n").find("quicksave | P0 | standard (standard) | 1p | step 2/2") != std::string::npos);
+}
+
+TEST(saves, delete_confirmation)
+{
+    ConsoleTest app;
+    app.run(solo + "save slot\ndelete slot\nn\n");
+    CHECK(app.saves.load("slot").found);
+    CHECK(app.run("delete slot\nyes\n").find("Deleted save 'slot'.") != std::string::npos);
+    CHECK(!app.saves.load("slot").found);
 }
 
 TEST(saves, committed_progress)
@@ -149,6 +163,8 @@ TEST(saves, committed_progress)
     CHECK(text.find(unlock) == text.rfind(unlock));
     CHECK(text.find("Redid action") != std::string::npos);
     const auto resumed = app.run("load\n1\n");
+    CHECK(resumed.find("drafted cards:") != std::string::npos);
+    CHECK(resumed.find("starting resources:") == std::string::npos);
     CHECK(resumed.find("You drew") != std::string::npos);
     CHECK(resumed.find(unlock) == std::string::npos);
     CHECK(app.profile.load().data.find("cards_played=10\n") != std::string::npos);
@@ -196,4 +212,34 @@ TEST(saves, finished)
     const auto text = app.run("load done\n");
     CHECK(text.find("Final scores") != std::string::npos);
     CHECK(text.find("already finished. Use replay done") != std::string::npos);
+}
+
+TEST(saves, early_branch_win)
+{
+    ConsoleTest app;
+    Game g(players(1), 0, {1, false, RivalDifficulty::Easy});
+    setup(g);
+    std::string script = "target 1\nfinal-draw off\neasy\nP0\n\nb\n1\n";
+    const auto draw = std::to_string(static_cast<int>(DrawSource::ResourceDeck) + 1) + "\n";
+    for (int i = 0; i < 2; ++i) {
+        script += placeCard(g) + draw;
+        playCard(g);
+        CHECK(g.draw(0, DrawSource::ResourceDeck));
+        CHECK(g.playRival());
+    }
+    script += "undo\nundo\nundo\nundo\n";
+    Game branch(players(1), 0, {1, false, RivalDifficulty::Easy});
+    setup(branch);
+    const auto& player = branch.activePlayer();
+    const auto id = player.hand().front();
+    const auto pos = player.board().legalPositions(branch.catalog(), id, front).at(0);
+    script += "p " + std::to_string(id) + " f " + std::to_string(pos.x) + " " + std::to_string(pos.y) + "\n" + draw;
+    playCard(branch, front);
+    CHECK(branch.draw(0, DrawSource::ResourceDeck));
+    CHECK(branch.playRival());
+    const auto text = app.run(script + placeCard(branch) + "q\n", 0);
+    CHECK(text.find("By a Hair") != std::string::npos);
+    const auto data = app.profile.load().data;
+    for (auto stat : {"games_completed=1\n", "games_won=1\n", "tybor_wins_easy=1\n", "cards_played=2\n"})
+        CHECK(data.find(stat) != std::string::npos);
 }

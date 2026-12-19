@@ -35,6 +35,7 @@ TEST(board, restrictions_and_atomicity)
     CHECK(ring.placeStarter(c, 81, back));
     CHECK(ring.place(c, 2, back, {1, -1}));
     CHECK(ring.place(c, 2, front, {2, 0})); // SW closed, starter SE open.
+    CHECK(ring.inspect(c, 3, back, {1, 1}).error == "A touching corner is hidden or covered.");
     auto before = ring;
     CHECK(!ring.place(c, 3, back, {1, 1}));
     CHECK(before.size() == ring.size() && before.visibleCounts(c) == ring.visibleCounts(c));

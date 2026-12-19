@@ -22,7 +22,8 @@ enum class StatKey {
     GamesWon,
     TyborWinsEasy,
     TyborWinsStandard,
-    TyborWinsHard
+    TyborWinsHard,
+    Count
 };
 
 const char* toKey(StatKey);
@@ -34,6 +35,12 @@ struct ProfileSnapshot {
     std::set<std::string> unlocked;
 };
 
+struct ProfileParseResult {
+    ProfileSnapshot snapshot;
+    std::string error;
+};
+
+ProfileParseResult parseSnapshot(std::string_view text);
 std::string serializeSnapshot(const ProfileSnapshot&);
 ProfileSnapshot deserializeSnapshot(std::string_view);
 

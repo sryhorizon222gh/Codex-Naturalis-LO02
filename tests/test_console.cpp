@@ -1,3 +1,6 @@
+#include "achievements/profile.hpp"
+#include "console/display.hpp"
+#include "expansions/expansion.hpp"
 #include "console/profile_store.hpp"
 #include "fixtures.hpp"
 #include "console/console.hpp"
@@ -48,14 +51,16 @@ TEST(console, menu_and_difficulty)
     for (auto [input, label] : std::map<std::string,std::string>{
              {"1\n\n", "Standard"}, {"1\nEASY\n", "Easy"}, {"Hard\n", "Hard"},
              {"standard\n", "Standard"}, {"tybor\nHard\n", "Hard"}, {"TYBOR\n\n", "Standard"}})
-        EXPECT_TEXT(run(input + "Q\n\n"), "First player: Q (Red)", "Tybor difficulty: " + label);
+        EXPECT_TEXT(run(input + "Q\n\nb\n1\n"), "Tybor difficulty: " + label,
+                    "Market", "Front", " (center symbols)", "Back", " (4 kingdom corners)",
+                    "Starter | Back", "Market", "Secret Objectives", "First player: Q (Red)");
 }
 
 TEST(console, names_and_colors)
 {
     for (auto command : {"/quit", "/cancel"})
         EXPECT_TEXT(run(std::string("2\n") + command + "\n"), "Player 1 name", "Players [1-4]");
-    EXPECT_TEXT(run("easy\n\n   \n" + std::string(61, 'a') + "\na\tb\nTybor\nq\nblue\n"),
+    EXPECT_TEXT(run("easy\n\n   \n" + std::string(61, 'a') + "\na\tb\nTybor\nq\nblue\nf\n1\n"),
                 "Enter a name", "Enter a name", "Enter a name", "Enter a name",
                 "Tybor is reserved", "First player: q (Blue)");
     const auto text = run("3\nAda\n3\naDA\nBob\ngreen\nblue\nCam\n\nn\nb\nb\nb\n\n");
@@ -64,6 +69,19 @@ TEST(console, names_and_colors)
                 "Opening Hand", "Secret Objectives");
     CHECK(text.find("Public Objectives") > text.find("Cam (Red) - choose starter"));
     CHECK(text.find("Secret Objectives") > text.find("Cam (Red) - choose starter"));
+}
+
+TEST(console, patterns)
+{
+    auto diagram = [](const Objective& goal) {
+        std::ostringstream out;
+        display::showPattern(out, goal.pattern(), display::Style::Ascii);
+        return out.str();
+    };
+    CHECK(diagram(DiagonalObjective(1, Kingdom::Plant, false)) == "    P . .\n    . P .\n    . . P\n");
+    CHECK(diagram(LShapedObjective(2, Kingdom::Plant, Kingdom::Animal, {1, 1})) == "    P .\n    P .\n    . A\n");
+    CHECK(diagram(expansions::DiamondObjective(3, Kingdom::Plant)) == "    . P .\n    P . P\n    . P .\n");
+    CHECK(diagram(SymbolCountObjective(4, Symbol::Plant, 3)).empty());
 }
 
 TEST(console, commands)
@@ -84,6 +102,10 @@ TEST(console, commands)
                 "Place (", "Scores", "Visible symbols", "Board (", "Round 1", "Round 1",
                 "List legal spots", "Rest is available only", "Return to main menu?", "Place (",
                 "Quit game?", "Place (", "Return to main menu?", "Players [1-4]");
+    const auto draw = run(opening + direct(g) + "boards\nshow\nhand\ngoals\n1\n");
+    CHECK(draw.find("Choose a market source") == std::string::npos);
+    EXPECT_TEXT(draw, "Placed ", "Visible symbols", "Draw [1-6]", "Scores", "Draw [1-6]", "Secret Objective",
+                "You drew #", "Tybor took ", "Since last turn\n  Drew #", "  Tybor took ");
     const auto quit = run(opening + "q\ny\nhelp\n");
     EXPECT_TEXT(quit, "Quit game?");
     CHECK(quit.find("List legal spots") == std::string::npos);
@@ -139,7 +161,9 @@ TEST(console, complete_transcripts)
             }
             advance(g);
         }
+        script << "replay\nq\nboards\nach\n";
         const auto text = run(script.str(), seed, rules);
+        EXPECT_TEXT(text, "Replay: current match", "Press Enter for main menu", "Visible symbols", "Achievements (");
         if (n > 1) EXPECT_TEXT(text, "You drew #", "Press Enter to end turn > " +
                                 std::string(60, '\n') + "Press Enter when ");
         else EXPECT_TEXT(text, "Tybor took ");
@@ -181,6 +205,23 @@ TEST(console, achievements_across_sessions)
                 "[x] Scribe I - Play 10 cards (10/10)");
 }
 
+TEST(console, damaged_profile)
+{
+    using namespace achievements;
+    for (auto bad : {"version=2", "bad", "unknown=1", "cards_played=-1", "version=1\nversion=1"})
+        CHECK(!parseSnapshot(bad).error.empty());
+    CHECK(parseSnapshot("cards_played=9\n").snapshot.stats.at(StatKey::CardsPlayed) == 9);
+    MemoryProfileStore store;
+    store.save("version=2\n");
+    Game g(players(1), 7);
+    setup(g);
+    std::istringstream in(opening + direct(g) + "q\ny\n");
+    std::ostringstream out;
+    CHECK(runConsole(in, out, 7, store) == 0);
+    EXPECT_TEXT(out.str(), "Warning: could not parse achievements", "Placed ");
+    CHECK(store.load().data == "version=2\n");
+}
+
 TEST(console, achievement_store_warnings)
 {
     struct BrokenStore final : achievements::ProfileStore {
@@ -205,8 +246,8 @@ TEST(console, rules_and_solo_history)
                     opening + "undo\nredo\n");
     CHECK(text.find("Allow undo/redo?") == std::string::npos);
     EXPECT_TEXT(text, "Target score: 8", "Final round draw: off", "Expansion: Forest Chronicles",
-                "Use: rules", "Use: rules", "Use: rules", "Use: rules", "First player:",
-                "Rules: target 8 | final draw off | expansion Forest Chronicles",
+                "Use: rules", "Use: rules", "Use: rules", "Use: rules",
+                "Rules: target 8 | final draw off | expansion Forest Chronicles", "First player:",
                 "Undid last action", "Choose secret objective", "Redid action", "Place (");
 }
 
@@ -214,6 +255,9 @@ TEST(console, undo_consent_and_handoff)
 {
     const std::string two = "2\nP0\n\nP1\n\n";
     EXPECT_TEXT(run(two + "y\n/cancel\n"), "Allow undo/redo? P0", "Allow undo/redo? P1", "Players [1-4]");
+    const auto wait = run(two + "n\nb\nb\nq\nn\n\n1\nq\ny\n\n1\n");
+    EXPECT_TEXT(wait, "Quit game? [y/N]", "Press Enter when ", "Quit game? [y/N]");
+    CHECK(wait.find("First player:") == std::string::npos);
     const std::string three = "3\nA\n\nB\n\nC\n\n";
     const auto declined = run(three + "y\nn\nundo\nredo\n");
     CHECK(declined.find("Allow undo/redo? C") == std::string::npos);
@@ -225,4 +269,13 @@ TEST(console, undo_consent_and_handoff)
     EXPECT_TEXT(run(two + "y\ny\nb\nb\n\n1\n\n1\n\n" + direct(g) + "1\n\n\nundo\n\n"),
                 "Undo/redo enabled", "You drew", "Undid last action", std::string(60, '\n') +
                 "Press Enter when " + g.activePlayer().name(), "Draw [1-6]");
+}
+
+TEST(console, kingdom_tag)
+{
+    std::ostringstream out;
+    auto cards = StandardCardFactory{}.createCatalog();
+    display::showBoard2D(out, cards, {{{0, 0}, 1, front}}, {}, display::Style::Ascii);
+    display::showLegend(out, display::Style::Color);
+    EXPECT_TEXT(out.str(), "[F]", "P=Plant(grn)", "[X]=front kingdom");
 }

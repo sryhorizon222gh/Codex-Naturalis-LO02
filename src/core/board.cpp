@@ -66,7 +66,7 @@ PlacementPreview Board::inspect(const CardCatalog& catalog, CardId id, CardSide 
         const auto oldPort = (direction + 2) % kCornerOffsets.size();
         if (oldCard.face(tile.side).corners[oldPort].isHidden() ||
             tile.covered.test(oldPort)) {
-            return {"A touching corner is closed or covered.", {}, 0, {}};
+            return {"A touching corner is hidden or covered.", {}, 0, {}};
         }
         result.covered.emplace_back(neighbor, oldPort);
     }
