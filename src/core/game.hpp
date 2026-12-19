@@ -49,6 +49,7 @@ public:
     bool canRest() const;
     bool drawAllowed() const { return stage_ != RoundStage::Final || rules_.drawOnFinalRound; }
 
+    std::size_t playerCount() const { return players_.size(); }
     const RuleConfig& rules() const { return rules_; }
     const std::vector<GameEvent>& events() const { return events_; }
     const CardCatalog& catalog() const { return catalog_; }

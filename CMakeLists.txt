@@ -15,6 +15,8 @@ endfunction()
 
 add_library(codex_core STATIC
     src/core/board.cpp
+    src/core/builder.cpp
+    src/core/validator.cpp
     src/core/card.cpp
     src/core/factory.cpp
     src/core/game.cpp
@@ -45,21 +47,25 @@ add_library(codex_session STATIC src/session/session.cpp)
 target_link_libraries(codex_session PUBLIC codex_expansions)
 enable_project_warnings(codex_session)
 
+add_library(codex_ai STATIC src/ai/player_view.cpp src/ai/move_analyzer.cpp src/ai/controller.cpp)
+target_link_libraries(codex_ai PUBLIC codex_session)
+enable_project_warnings(codex_ai)
+
 add_library(codex_console STATIC src/console/match_store.cpp src/console/profile_store.cpp src/console/display.cpp src/console/console.cpp)
 target_link_libraries(codex_console PUBLIC codex_achievements codex_session)
 enable_project_warnings(codex_console)
 
 add_executable(codex_naturalis src/console/main.cpp)
-target_link_libraries(codex_naturalis PRIVATE codex_console)
+target_link_libraries(codex_naturalis PRIVATE codex_console codex_ai)
 enable_project_warnings(codex_naturalis)
 
 include(CTest)
 if(BUILD_TESTING)
     file(GLOB test_sources CONFIGURE_DEPENDS tests/*.cpp)
     add_executable(codex_tests ${test_sources})
-    target_link_libraries(codex_tests PRIVATE codex_console)
+    target_link_libraries(codex_tests PRIVATE codex_console codex_ai)
     enable_project_warnings(codex_tests)
-    foreach(group cards board objectives market game_flow tybor_ai console achievements expansions session saves)
+    foreach(group cards board objectives market game_flow tybor_ai console achievements expansions session saves builder_validator ai_controllers stress_fuzz)
         add_test(NAME ${group} COMMAND codex_tests ${group})
     endforeach()
 endif()

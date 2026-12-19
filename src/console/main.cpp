@@ -3,6 +3,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 
+#include "ai/controller.hpp"
 #include "console/profile_store.hpp"
 #include "console/match_store.hpp"
 #include <memory>
@@ -77,7 +78,7 @@ std::filesystem::path defaultProfile()
 int usage(std::ostream& out, int code)
 {
     out << "Usage: codex_naturalis [--style color|unicode|ascii] [--seed uint32] [--profile path] [--saves-dir dir]"
-           " [--target-score N] [--no-final-draw] [--expansion standard|chronicles] [--no-save] [--help|-h]\n";
+           " [--benchmark N] [--target-score N] [--no-final-draw] [--expansion standard|chronicles] [--no-save] [--help|-h]\n";
     return code;
 }
 
@@ -98,6 +99,7 @@ int main(int argc, char** argv)
         std::filesystem::path path, savesDir;
         codex::ConsoleConfig config;
         bool noSave = false;
+        std::optional<int> benchmarkGames;
         bool help = false;
         for (int i = 1; i < argc; ++i) {
             const std::string_view arg = argv[i];
@@ -107,6 +109,12 @@ int main(int argc, char** argv)
                 noSave = true;
             } else if (arg == "--no-final-draw") {
                 config.rules.drawOnFinalRound = false;
+            } else if (arg == "--benchmark" && i + 1 < argc) {
+                const std::string_view value = argv[++i];
+                const auto end = value.data() + value.size();
+                auto [tail, error] = std::from_chars(value.data(), end, benchmarkGames.emplace());
+                if (error != std::errc{} || tail != end || *benchmarkGames < 1 || *benchmarkGames > 10000)
+                    return usage(std::cerr, 2);
             } else if (arg == "--target-score" && i + 1 < argc) {
                 const std::string_view value = argv[++i];
                 const auto end = value.data() + value.size();
@@ -134,6 +142,11 @@ int main(int argc, char** argv)
         }
         if (help) return usage(std::cout, 0);
         const auto initialSeed = seed ? *seed : std::random_device{}();
+        if (benchmarkGames) {
+            const auto result = codex::ai::runBenchmark(*benchmarkGames, initialSeed, config.expansion, config.rules);
+            codex::ai::printBenchmark(std::cout, result);
+            return 0;
+        }
         using namespace codex::achievements;
         using namespace codex::session;
         std::unique_ptr<ProfileStore> profileStore;
