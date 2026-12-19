@@ -137,7 +137,27 @@ TEST(session, records)
         input.replace(input.find(key), key.size(), value);
         CHECK(!deserializeRecord(input).record);
     };
-    bad("version=1", "version=2");
+    CHECK(text.find("version=2\ncatalog_version=2\ncatalog_fingerprint=") == 0);
+    auto legacy = deserializeRecord("version=1\n");
+    CHECK(!legacy.record && legacy.error.find("legacy") != text.npos);
+    bad("version=2", "version=3");
+    bad("catalog_version=2", "catalog_version=1");
+    bad("catalog_version=2\n", "");
+    bad(r.catalogFingerprint, "xyz");
+    bad(r.catalogFingerprint, "ABCDEF0123456789");
+    bad("catalog_fingerprint=" + r.catalogFingerprint + "\n", "");
+    auto changed = text;
+    changed.replace(changed.find(r.catalogFingerprint), 16, "0000000000000000");
+    auto mismatch = deserializeRecord(changed);
+    CHECK(mismatch.record);
+    auto rejected = MatchSession::fromRecord(std::move(*mismatch.record));
+    CHECK(!rejected.session && rejected.error.find("fingerprint") != text.npos);
+    auto mixed = s.toRecord();
+    mixed.catalogFingerprint = catalogFingerprintHex(StandardCardFactory{}.createCatalog(),
+                                                   StandardObjectiveFactory{}.createCatalog());
+    CHECK(!MatchSession::fromRecord(std::move(mixed)).session);
+    r.catalogFingerprint.clear();
+    THROWS(std::invalid_argument, serializeRecord(r));
     bad("seed=7\n", "");
     bad("seed=7", "seed=4294967296");
     bad("chronicles", "other");

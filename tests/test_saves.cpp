@@ -243,3 +243,22 @@ TEST(saves, early_branch_win)
     for (auto stat : {"games_completed=1\n", "games_won=1\n", "tybor_wins_easy=1\n", "cards_played=2\n"})
         CHECK(data.find(stat) != std::string::npos);
 }
+
+TEST(saves, catalog_version_checks)
+{
+    ConsoleTest app;
+    app.run(solo + "save original\n");
+    const auto original = app.saves.load("original").data;
+    auto changed = original;
+    const std::string key = "catalog_fingerprint=";
+    changed.replace(changed.find(key) + key.size(), 16, "0000000000000000");
+    CHECK(app.saves.save("legacy", "version=1\n" + original.substr(original.find("expansion="))).empty());
+    CHECK(app.saves.save("changed", changed).empty());
+    const auto output = app.run(solo + "load legacy\nsave first\nload changed\nsave second\n");
+    CHECK(output.find("Could not load match 'legacy'") != output.npos);
+    CHECK(output.find("Incompatible legacy save format") != output.npos);
+    CHECK(output.find("Could not load match 'changed'") != output.npos);
+    CHECK(output.find("Incompatible catalog fingerprint") != output.npos);
+    CHECK(app.saves.load("first").data == original);
+    CHECK(app.saves.load("second").data == original);
+}

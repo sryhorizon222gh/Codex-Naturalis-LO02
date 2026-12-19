@@ -101,8 +101,12 @@ public:
     bool isRival() const override { return true; }
 };
 
+inline constexpr int kMatchRecordVersion = 2;
+
 struct MatchRecord {
-    int version = 1;
+    int version = kMatchRecordVersion;
+    int catalogVersion = kStandardCatalogVersion;
+    std::string catalogFingerprint;
     MatchConfig config{};
     std::vector<PlayerConfig> players;
     std::uint32_t seed = 0;

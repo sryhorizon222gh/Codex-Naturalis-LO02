@@ -1,6 +1,8 @@
 #include "core/factory.hpp"
 
+#include <algorithm>
 #include <iterator>
+#include <string_view>
 #include <stdexcept>
 
 namespace codex {
@@ -91,6 +93,81 @@ ObjectiveCatalog StandardObjectiveFactory::createCatalog() const
     goals.add(std::make_unique<SymbolCountObjective>(101, Symbol::Inkwell, 2));
     goals.add(std::make_unique<SymbolCountObjective>(102, Symbol::Quill, 2));
     return goals;
+}
+
+std::uint64_t catalogFingerprint(const CardCatalog& cards, const ObjectiveCatalog& objectives)
+{
+    std::uint64_t hash = 14695981039346656037ULL;
+    auto byte = [&](unsigned char b) { hash = (hash ^ b) * 1099511628211ULL; };
+    // Encode every scalar as eight little-endian bytes, independent of native widths.
+    auto scalar = [&](auto value) {
+        const auto bits = static_cast<std::uint64_t>(value);
+        for (int shift = 0; shift < 64; shift += 8)
+            byte(static_cast<unsigned char>(bits >> shift));
+    };
+    auto string = [&](std::string_view value) {
+        scalar(value.size());
+        for (unsigned char b : value) byte(b);
+    };
+    auto optional = [&](auto value) {
+        scalar(value.has_value());
+        if (value) scalar(*value);
+    };
+
+    auto ids = cards.allIds();
+    std::sort(ids.begin(), ids.end());
+    for (auto id : ids) {
+        const auto& card = cards.at(id);
+        scalar(id);
+        scalar(card.category());
+        optional(card.kingdom());
+        for (auto side : {CardSide::Front, CardSide::Back}) {
+            const auto& face = card.face(side);
+            for (const auto& corner : face.corners) {
+                scalar(corner.visible);
+                optional(corner.symbol);
+            }
+            scalar(face.centerSymbols.size());
+            for (auto symbol : face.centerSymbols) scalar(symbol);
+            const auto& cost = card.cost(side);
+            for (int i = 0; i <= static_cast<int>(Symbol::Manuscript); ++i)
+                scalar(cost.count(static_cast<Symbol>(i)));
+            const auto* bonus = card.bonus(side);
+            scalar(bonus != nullptr);
+            if (bonus) {
+                scalar(bonus->printedPoints());
+                string(bonus->describe());
+            }
+        }
+    }
+
+    auto goals = objectives.allIds();
+    std::sort(goals.begin(), goals.end());
+    for (auto id : goals) {
+        const auto& goal = objectives.at(id);
+        scalar(id);
+        scalar(goal.pointsPerMatch());
+        string(goal.name());
+        string(goal.description());
+        scalar(goal.pattern().size());
+        for (const auto& [coord, kingdom] : goal.pattern()) {
+            scalar(coord.x);
+            scalar(coord.y);
+            scalar(kingdom);
+        }
+    }
+    return hash;
+}
+
+std::string catalogFingerprintHex(const CardCatalog& cards, const ObjectiveCatalog& objectives)
+{
+    auto hash = catalogFingerprint(cards, objectives);
+    std::string result(16, '0');
+    for (auto it = result.rbegin(); it != result.rend(); ++it) {
+        *it = "0123456789abcdef"[hash & 15];
+        hash >>= 4;
+    }
+    return result;
 }
 
 }  // namespace codex

@@ -2,7 +2,14 @@
 
 #include "core/objective.hpp"
 
+#include <cstdint>
+#include <string>
+
 namespace codex {
+
+inline constexpr int kStandardCatalogVersion = 2;
+std::uint64_t catalogFingerprint(const CardCatalog& cards, const ObjectiveCatalog& objectives);
+std::string catalogFingerprintHex(const CardCatalog& cards, const ObjectiveCatalog& objectives);
 
 class CardFactory {
 public:

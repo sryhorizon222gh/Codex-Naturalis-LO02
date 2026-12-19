@@ -7,6 +7,16 @@
 namespace codex::session {
 namespace {
 using View = std::string_view;
+
+constexpr auto legacyError = "Incompatible legacy save format (version 1); card catalog was updated.";
+
+bool isValidCatalogFingerprint(View s)
+{
+    return s.size() == 16 && std::all_of(s.begin(), s.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
+}
+
 constexpr auto soloError = "Solo matches always allow undo.";
 
 const char* sideName(CardSide side) { return side == CardSide::Front ? "Front" : "Back"; }
@@ -196,8 +206,12 @@ constexpr const char* difficulties[] = {"easy", "standard", "hard"};
 
 std::string serializeRecord(const MatchRecord& record)
 {
+    if (!isValidCatalogFingerprint(record.catalogFingerprint))
+        throw std::invalid_argument("Invalid catalog fingerprint.");
     const auto& rules = record.config.rules;
     std::string result = "version=" + std::to_string(record.version);
+    result += "\ncatalog_version=" + std::to_string(record.catalogVersion);
+    result += "\ncatalog_fingerprint=" + record.catalogFingerprint;
     result += "\nexpansion=";
     result += expansions::toString(record.config.expansion);
     result += "\nseed=" + std::to_string(record.seed);
@@ -239,7 +253,14 @@ RecordParseResult deserializeRecord(View text)
             fields.erase(it);
             return value;
         };
-        if (number<int>(field("version")) != 1) return {{}, "Unsupported version."};
+        record.version = number<int>(field("version"));
+        if (record.version == 1) return {{}, legacyError};
+        if (record.version != kMatchRecordVersion) return {{}, "Unsupported version."};
+        if (!fields.count("catalog_version") || field("catalog_version") != std::to_string(kStandardCatalogVersion))
+            return {{}, "Incompatible card catalog version."};
+        record.catalogVersion = kStandardCatalogVersion;
+        if (fields.count("catalog_fingerprint")) record.catalogFingerprint = field("catalog_fingerprint");
+        if (!isValidCatalogFingerprint(record.catalogFingerprint)) return {{}, "Invalid catalog fingerprint."};
         auto expansion = expansions::expansionFrom(field("expansion"));
         if (!expansion) return {{}, "Invalid expansion."};
         record.config.expansion = *expansion;
@@ -292,12 +313,18 @@ void MatchSession::rebuild(std::size_t target)
 
 SessionLoadResult MatchSession::fromRecord(MatchRecord record)
 {
-    if (record.version != 1 || record.cursor > record.actions.size() ||
+    if (record.version == 1) return {{}, legacyError};
+    if (record.version != kMatchRecordVersion) return {{}, "Unsupported version."};
+    if (record.catalogVersion != kStandardCatalogVersion) return {{}, "Incompatible card catalog version."};
+    if (!isValidCatalogFingerprint(record.catalogFingerprint)) return {{}, "Invalid catalog fingerprint."};
+    if (record.cursor > record.actions.size() ||
         record.players.empty() || record.players.size() > 4) return {{}, "Invalid match record."};
     for (const auto& action : record.actions)
         if (!action) return {{}, "Missing action."};
     try {
         MatchSession session(std::move(record.players), record.seed, record.config);
+        if (record.catalogFingerprint != catalogFingerprintHex(session.game_->catalog(), session.game_->objectives()))
+            return {{}, "Incompatible catalog fingerprint; card or objective data has changed."};
         session.actions_ = std::move(record.actions);
         session.committedCursor_ = record.committedCursor;
         if (record.cursor < session.actionCount()) session.rebuild(session.actionCount());
@@ -311,6 +338,9 @@ SessionLoadResult MatchSession::fromRecord(MatchRecord record)
 MatchRecord MatchSession::toRecord() const
 {
     MatchRecord record;
+    record.version = kMatchRecordVersion;
+    record.catalogVersion = kStandardCatalogVersion;
+    record.catalogFingerprint = catalogFingerprintHex(game_->catalog(), game_->objectives());
     record.config = config_;
     record.players = players_;
     record.seed = seed_;
