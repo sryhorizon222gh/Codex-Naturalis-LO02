@@ -73,14 +73,18 @@ public:
     bool remove(Symbol, int amount = 1);
     int count(Symbol) const;
     bool contains(const ResourceBag& required) const;
-    bool empty() const { return counts_.empty(); }
-    bool operator==(const ResourceBag& other) const { return counts_ == other.counts_; }
+    bool empty() const { return size_ == 0; }
+    bool operator==(const ResourceBag& other) const { return size_ == other.size_ && counts_ == other.counts_; }
     bool operator!=(const ResourceBag& other) const { return !(*this == other); }
     auto begin() const { return counts_.begin(); }
-    auto end() const { return counts_.end(); }
+    auto end() const { return counts_.begin() + size_; }
 
 private:
-    std::map<Symbol, int> counts_;
+    // Sorted nonzero prefix preserves the sparse iteration order. Unused
+    // slots stay value-initialized so equality is independent of history.
+    static constexpr std::size_t capacity = static_cast<std::size_t>(Symbol::Manuscript) + 1;
+    std::array<std::pair<Symbol, int>, capacity> counts_{};
+    std::size_t size_ = 0;
 };
 
 struct ActionResult {

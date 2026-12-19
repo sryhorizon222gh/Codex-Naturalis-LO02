@@ -1,6 +1,7 @@
 #include "ai/move_analyzer.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <tuple>
 
 namespace codex::ai {
@@ -37,68 +38,112 @@ bool matchesKingdom(const Objective& objective, Kingdom kingdom)
     return objective.matchesCardHint(ResourceCard(0, "Kingdom", kingdom, {}, {}));
 }
 
+// Use only public scores to discount investments near the trigger.
+double horizon(const PlayerView& view, const HeuristicWeights& w)
+{
+    if (view.stage() == RoundStage::Final) return 0;
+    if (view.stage() == RoundStage::Closing) return w.lateDevelopment;
+    constexpr int highValuePlay = 5;
+    for (const auto& player : view.scores())
+        if (player.immediateScore + highValuePlay >= view.rules().triggerScore) return w.lateDevelopment;
+    return 1;
+}
+
+struct Analysis {
+    const PlayerView& view;
+    const HeuristicWeights& weights;
+    PlacementBatch batch;
+    std::vector<const Objective*> goals;
+    double development;
+    int base;
+
+    Analysis(const PlayerView& v, const HeuristicWeights& w)
+        : view(v), weights(w), batch(v.selfBoard(), v.catalog()), development(horizon(v, w))
+    {
+        for (auto id : activeObjectives(view)) goals.push_back(&view.objectives().at(id));
+        base = points(view.selfBoard(), batch.visible());
+    }
+
+    int points(const Board& board, const ResourceBag& visible) const
+    {
+        int sum = 0;
+        for (auto goal : goals)
+            sum += goal->countProjected(board, view.catalog(), visible) * goal->pointsPerMatch();
+        return sum;
+    }
+
+    void append(std::vector<PlacementEvaluation>& moves, CardId card, CardSide side) const
+    {
+        const auto& catalog = view.catalog();
+        const auto& before = batch.visible();
+        const int symbols = totalSymbols(before);
+        const auto& w = weights;
+        batch.simulate(card, side, [&](Coord pos, const PlacementPreview& preview, const Board& next, int connections) {
+            PlacementEvaluation e{card, side, pos};
+            e.immediatePoints = preview.points;
+            e.objectiveDelta = points(next, preview.visibleAfter) - base;
+            e.resourceDelta = totalSymbols(preview.visibleAfter) - symbols;
+            e.coveredCorners = static_cast<int>(preview.covered.size());
+            e.openCornerDelta = connections;
+            if (view.stage() == RoundStage::Final) {
+                e.score = e.immediatePoints + e.objectiveDelta;
+            } else {
+                // A center earns only the durability premium above its visible value.
+                const auto centers = catalog.at(card).face(side).centerSymbols.size();
+                int unlocked = 0;
+                for (auto id : view.selfHand()) {
+                    const auto& other = catalog.at(id);
+                    if (id == card || other.category() != CardCategory::Gold) continue;
+                    const auto& cost = other.cost(CardSide::Front);
+                    unlocked += preview.visibleAfter.contains(cost) - before.contains(cost);
+                }
+                e.score = w.immediatePoints * e.immediatePoints + w.objectiveDelta * e.objectiveDelta
+                        + development * (w.resourceDelta * e.resourceDelta + w.permanentResource * centers
+                        + w.openCornerDelta * e.openCornerDelta + w.goldPlayability * unlocked);
+            }
+            moves.push_back(e);
+        });
+    }
+};
+
 }  // namespace
 
 std::vector<PlacementEvaluation> MoveAnalyzer::analyzeCard(
     const PlayerView& view, CardId card, CardSide side, const HeuristicWeights& w)
 {
-    const auto& catalog = view.catalog();
-    const auto& board = view.selfBoard();
-    const auto previews = board.previews(catalog, card, side);
-    if (previews.empty()) return {};
-    const auto ids = activeObjectives(view);
-    auto points = [&](const Board& state) {
-        int sum = 0;
-        for (auto id : ids) sum += view.objectives().at(id).score(state, catalog);
-        return sum;
-    };
-    auto affordable = [&](const ResourceBag& bag) {
-        int count = 0;
-        for (auto id : view.selfHand()) {
-            const auto& other = catalog.at(id);
-            if (id != card && other.category() == CardCategory::Gold && bag.contains(other.cost(CardSide::Front)))
-                ++count;
-        }
-        return count;
-    };
-    const auto before = board.visibleCounts(catalog);
-    const int base = points(board), symbols = totalSymbols(before), golds = affordable(before);
-    const int corners = openCorners(catalog.at(card).face(side));
-    const double immediate = w.immediatePoints * (late(view) ? 1.2 : 1.0);
-    std::vector<PlacementEvaluation> result;
-    result.reserve(previews.size());
-    for (const auto& [pos, preview] : previews) {
-        Board next = board;
-        next.place(catalog, card, side, pos);
-        PlacementEvaluation e{card, side, pos};
-        e.immediatePoints = preview.points;
-        e.objectiveDelta = points(next) - base;
-        e.resourceDelta = totalSymbols(preview.visibleAfter) - symbols;
-        e.coveredCorners = static_cast<int>(preview.covered.size());
-        e.openCornerDelta = corners - 2 * e.coveredCorners;
-        e.score = immediate * e.immediatePoints + w.objectiveDelta * e.objectiveDelta
-                + w.resourceDelta * e.resourceDelta + w.openCornerDelta * e.openCornerDelta
-                + w.goldPlayability * (affordable(preview.visibleAfter) - golds);
-        result.push_back(e);
-    }
-    return result;
+    std::vector<PlacementEvaluation> moves;
+    Analysis(view, w).append(moves, card, side);
+    return moves;
 }
 
 std::vector<PlacementEvaluation> MoveAnalyzer::analyzePlacements(const PlayerView& view, const HeuristicWeights& w)
 {
+    return topPlacements(view, std::numeric_limits<std::size_t>::max(), w);
+}
+
+std::vector<PlacementEvaluation> MoveAnalyzer::topPlacements(
+    const PlayerView& view, std::size_t limit, const HeuristicWeights& w)
+{
+    if (!limit) return {};
+    const Analysis analysis(view, w);
     std::vector<PlacementEvaluation> moves;
-    for (auto card : view.selfHand()) {
-        for (auto side : {CardSide::Front, CardSide::Back}) {
-            auto options = analyzeCard(view, card, side, w);
-            moves.insert(moves.end(), options.begin(), options.end());
-        }
+    for (auto card : view.selfHand())
+        for (auto side : {CardSide::Front, CardSide::Back}) analysis.append(moves, card, side);
+
+    const bool final = view.stage() == RoundStage::Final;
+    const bool objectiveTie = final && view.playerCount() > 1;
+    auto rank = [&](const auto& e) {
+        const int immediate = final ? 0 : e.immediatePoints;
+        const int objective = !final || objectiveTie ? e.objectiveDelta : 0;
+        return std::make_tuple(-e.score, -immediate, -objective, e.card, e.side, e.where.x, e.where.y);
+    };
+    auto better = [&](const auto& a, const auto& b) { return rank(a) < rank(b); };
+    if (limit >= moves.size()) std::sort(moves.begin(), moves.end(), better);
+    else {
+        if (limit == 1) std::iter_swap(moves.begin(), std::min_element(moves.begin(), moves.end(), better));
+        else std::partial_sort(moves.begin(), moves.begin() + limit, moves.end(), better);
+        moves.resize(limit);
     }
-    std::sort(moves.begin(), moves.end(), [](const auto& a, const auto& b) {
-        auto rank = [](const auto& e) {
-            return std::make_tuple(-e.score, -e.immediatePoints, -e.objectiveDelta, e.card, e.side, e.where.x, e.where.y);
-        };
-        return rank(a) < rank(b);
-    });
     return moves;
 }
 
@@ -153,10 +198,27 @@ std::vector<DrawEvaluation> MoveAnalyzer::analyzeDraws(const PlayerView& view, c
 
 CardSide MoveAnalyzer::recommendStarterSide(const PlayerView& view)
 {
+    const auto market = view.market();
+    auto scarcity = [&](Symbol symbol) {
+        int supply = 0, demand = 0;
+        for (auto source : kAllDrawSources) {
+            auto id = market.visible(source);
+            if (!id) continue;
+            const auto& card = view.catalog().at(*id);
+            if (card.category() == CardCategory::Gold) demand += card.cost(CardSide::Front).count(symbol);
+            else if (card.kingdom() && toSymbol(*card.kingdom()) == symbol) ++supply;
+        }
+        return 1.0 + double(demand) / (1 + supply);
+    };
+    // Opening model: after using half the ports, only half their symbols
+    // survive in expectation. An empty port retains development value.
+    constexpr double retention = 0.5, portValue = 0.25;
     auto value = [&](CardSide side) {
         const auto& face = view.catalog().at(view.selfStarterCard()).face(side);
-        int sum = openCorners(face) + static_cast<int>(face.centerSymbols.size());
-        for (const auto& corner : face.corners) sum += corner.visible && corner.symbol;
+        double sum = portValue * openCorners(face);
+        for (auto symbol : face.centerSymbols) sum += scarcity(symbol);
+        for (const auto& corner : face.corners)
+            if (corner.visible && corner.symbol) sum += retention * scarcity(*corner.symbol);
         return sum;
     };
     return value(CardSide::Front) > value(CardSide::Back) ? CardSide::Front : CardSide::Back;

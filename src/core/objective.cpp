@@ -85,6 +85,32 @@ DiagonalObjective::DiagonalObjective(ObjectiveId id, Kingdom k, bool rising)
 {
 }
 
+namespace {
+
+bool hasKingdom(const Board& board, const CardCatalog& catalog, Coord pos, Kingdom kingdom)
+{
+    const auto* tile = board.find(pos);
+    return tile && catalog.at(tile->cardId).kingdom() == kingdom;
+}
+
+}  // namespace
+
+int DiagonalObjective::countMatches(const Board& board, const CardCatalog& catalog) const
+{
+    const int dy = pattern().back().first.y;
+    int matches = 0;
+    for (const auto& tile : board) {
+        auto [x, y] = tile.coord;
+        if (catalog.at(tile.cardId).kingdom() != kingdom_ ||
+            hasKingdom(board, catalog, {x-1, y-dy}, kingdom_)) continue;
+        // Only heads scan their run. Consecutive triples attain the L/3 bound.
+        int length = 1;
+        while (hasKingdom(board, catalog, {x+length, y+length*dy}, kingdom_)) ++length;
+        matches += length / 3;
+    }
+    return matches;
+}
+
 bool DiagonalObjective::matchesCardHint(const PlayableCard& card) const
 {
     return card.kingdom() == kingdom_;
@@ -97,6 +123,31 @@ LShapedObjective::LShapedObjective(ObjectiveId id, Kingdom primary, Kingdom seco
                        3, {{{0, -2 * tip.y}, primary}, {{0, 0}, primary}, {tip, secondary}}),
       primaryKingdom_(primary)
 {
+}
+
+int LShapedObjective::countMatches(const Board& board, const CardCatalog& catalog) const
+{
+    const auto& [tip, secondary] = pattern().back();
+    if (secondary == primaryKingdom_ || (tip.x != 1 && tip.x != -1) || (tip.y != 1 && tip.y != -1))
+        return PatternObjective::countMatches(board, catalog);
+
+    // Translation is injective and tips cannot be primary vertices. Each run
+    // is a path: exchanging the first chosen edge for the earliest available
+    // edge never blocks a later one. Each tile costs O(log n) across all runs.
+    int matches = 0;
+    const int step = 2 * tip.y;
+    for (const auto& tile : board) {
+        auto [x, y] = tile.coord;
+        if (catalog.at(tile.cardId).kingdom() != primaryKingdom_ ||
+            hasKingdom(board, catalog, {x, y-step}, primaryKingdom_)) continue;
+        bool available = true;
+        for (y += step; hasKingdom(board, catalog, {x, y}, primaryKingdom_); y += step) {
+            const bool take = available && hasKingdom(board, catalog, {x+tip.x, y+tip.y}, secondary);
+            if (take) ++matches;
+            available = !take;
+        }
+    }
+    return matches;
 }
 
 bool LShapedObjective::matchesCardHint(const PlayableCard& card) const
@@ -129,7 +180,12 @@ SymbolCountObjective::SymbolCountObjective(ObjectiveId id, Symbol symbol, int co
 
 int SymbolCountObjective::countMatches(const Board& board, const CardCatalog& catalog) const
 {
-    return board.visibleCounts(catalog).count(symbol_) / count_;
+    return countProjected(board, catalog, board.visibleCounts(catalog));
+}
+
+int SymbolCountObjective::countProjected(const Board&, const CardCatalog&, const ResourceBag& visible) const
+{
+    return visible.count(symbol_) / count_;
 }
 
 bool SymbolCountObjective::matchesCardHint(const PlayableCard& card) const
@@ -146,7 +202,11 @@ ObjectSetObjective::ObjectSetObjective(ObjectiveId id, std::vector<Symbol> symbo
 
 int ObjectSetObjective::countMatches(const Board& board, const CardCatalog& catalog) const
 {
-    const auto visible = board.visibleCounts(catalog);
+    return countProjected(board, catalog, board.visibleCounts(catalog));
+}
+
+int ObjectSetObjective::countProjected(const Board&, const CardCatalog&, const ResourceBag& visible) const
+{
     int matches = std::numeric_limits<int>::max();
     for (auto s : symbols_) matches = std::min(matches, visible.count(s));
     return matches;

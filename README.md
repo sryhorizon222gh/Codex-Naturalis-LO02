@@ -1,9 +1,16 @@
-# Codex Naturalis v3.3.1
+# Codex Naturalis v3.4.0
 
 An LO02 console project for one player against Tybor or 2–4 local/AI players sharing a keyboard.
 The game uses C++17 and the standard library with no third-party dependencies.
 Only the executable probes the terminal for optional UTF-8 and color support.
 The Qt GUI, LAN implementation and assets are archived under Git tag `v2.0`.
+
+## Changes in v3.4.0
+
+Hint and Heuristic AI now optimize the exact final score on the last placement.
+Earlier choices use public market demand, durable resources and distinct legal sites.
+The save format remains v2. See [Algorithm notes](ALGORITHMS.md) for proofs,
+complexity, benchmark methodology and results.
 
 ## Changes in v3.3.1
 
@@ -58,7 +65,7 @@ to CMake.
   - Other systems use `$XDG_DATA_HOME/codex-naturalis` or `~/.local/share/codex-naturalis`.
 - `--saves-dir DIR` selects the match directory (default `saves` beside the profile).
 - `--target-score N`, `--no-final-draw` and `--expansion standard|chronicles` set initial rules.
-- `--benchmark N` runs `N` deterministic rotated-seat 3-player AI matches (`Heuristic`, `Greedy`, `Random`) and prints a summary table.
+- `--benchmark N` runs `N` deterministic rotated-seat 3-player AI matches (`Heuristic`, `Greedy`, `Random`) and prints a summary table. Use a multiple of three and an explicit `--seed` for balanced comparisons. All three rotations now share one seed.
 - `--seed` accepts 0 through 4294967295. Each new game increments the seed.
 - `--style color|unicode|ascii` overrides terminal detection. Otherwise `TERM=dumb` selects ASCII,
   a nonempty `NO_COLOR` selects plain Unicode, and supported interactive terminals use color.
@@ -132,4 +139,4 @@ python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
 The Python helper validates the source tree and stages files in a new or empty directory
-(default `Projet/Codex-Naturalis-V3.3.1`). It does not create the ZIP archive.
+(default `Projet/Codex-Naturalis-V3.4`). It does not create the ZIP archive.

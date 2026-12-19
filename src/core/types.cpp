@@ -55,20 +55,39 @@ const char* toString(RivalDifficulty value)
 void ResourceBag::add(Symbol s, int amount)
 {
     if (amount < 0) throw std::invalid_argument("Negative resource amount.");
-    if (amount) counts_[s] += amount;
+    if (!amount) return;
+    if (static_cast<std::size_t>(s) >= capacity) throw std::invalid_argument("Unknown symbol.");
+    std::size_t i = 0;
+    while (i < size_ && counts_[i].first < s) ++i;
+    if (i < size_ && counts_[i].first == s) {
+        counts_[i].second += amount;
+        return;
+    }
+    for (auto j = size_; j > i; --j) counts_[j] = counts_[j-1];
+    counts_[i] = {s, amount};
+    ++size_;
 }
 
 bool ResourceBag::remove(Symbol s, int amount)
 {
-    if (amount < 0 || amount > count(s)) return false;
-    if (amount && (counts_.at(s) -= amount) == 0) counts_.erase(s);
-    return true;
+    if (!amount) return true;
+    for (std::size_t i = 0; i < size_; ++i) {
+        if (counts_[i].first != s) continue;
+        if (amount < 0 || amount > counts_[i].second) return false;
+        if ((counts_[i].second -= amount) == 0) {
+            for (++i; i < size_; ++i) counts_[i-1] = counts_[i];
+            counts_[--size_] = {};
+        }
+        return true;
+    }
+    return false;
 }
 
 int ResourceBag::count(Symbol s) const
 {
-    const auto it = counts_.find(s);
-    return it == counts_.end() ? 0 : it->second;
+    for (const auto& entry : *this)
+        if (entry.first == s) return entry.second;
+    return 0;
 }
 
 bool ResourceBag::contains(const ResourceBag& required) const

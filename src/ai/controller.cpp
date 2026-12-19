@@ -67,10 +67,11 @@ int symbols(const ResourceBag& bag)
 auto previews(const PlayerView& view)
 {
     std::vector<PlacementEvaluation> moves;
-    const int before = symbols(view.selfBoard().visibleCounts(view.catalog()));
+    const PlacementBatch batch(view.selfBoard(), view.catalog());
+    const int before = symbols(batch.visible());
     for (auto id : view.selfHand()) {
         for (auto side : {CardSide::Front, CardSide::Back}) {
-            for (const auto& [pos, preview] : view.selfBoard().previews(view.catalog(), id, side)) {
+            for (const auto& [pos, preview] : batch.previews(id, side)) {
                 PlacementEvaluation move{id, side, pos};
                 move.immediatePoints = preview.points;
                 move.coveredCorners = static_cast<int>(preview.covered.size());
@@ -167,7 +168,7 @@ std::unique_ptr<MatchCommand> HeuristicAI::chooseAction(const PlayerView& v)
     case Phase::SetupObjective:
         return std::make_unique<ChooseObjectiveCommand>(seat, MoveAnalyzer::recommendSecretObjective(v));
     case Phase::Place: {
-        auto moves = MoveAnalyzer::analyzePlacements(v, weights_);
+        auto moves = MoveAnalyzer::topPlacements(v, 1, weights_);
         if (moves.empty()) return std::make_unique<RestCommand>(seat);
         return place(seat, moves.front());
     }
@@ -219,10 +220,10 @@ BenchmarkResult runBenchmark(int games, std::uint32_t baseSeed, expansions::Expa
     if (games < 1) throw std::invalid_argument("Expected positive game count");
     BenchmarkResult result{games, {{AIType::Heuristic}, {AIType::Greedy}, {AIType::Random}}};
     for (int i = 0; i < games; ++i) {
-        const auto seed = baseSeed + i;
+        const auto seed = baseSeed + i / 3;
         std::vector<PlayerConfig> players;
         std::vector<std::unique_ptr<PlayerController>> controllers;
-        auto rowFor = [&](std::size_t seat) -> BenchmarkRow& { return result.rows[2 - (seat + i % 3) % 3]; };
+        auto rowFor = [&](std::size_t seat) -> BenchmarkRow& { return result.rows[(seat + i % 3) % 3]; };
         for (std::size_t seat = 0; seat < 3; ++seat) {
             controllers.push_back(makeAI(rowFor(seat).type, seed));
             players.push_back({controllers.back()->name(), static_cast<PawnColor>(seat)});

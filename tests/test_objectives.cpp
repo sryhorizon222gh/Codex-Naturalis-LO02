@@ -135,3 +135,63 @@ TEST(objectives, disjoint_and_extended)
         CHECK(four.score(b, cards) == (i == 4 ? 7 : 0));
     }
 }
+
+TEST(objectives, standard_patterns_against_search)
+{
+    std::mt19937 rng(340);
+    std::array<int, 8> positive{};
+    for (int sample = 0; sample < 1250; ++sample) {
+        auto board = start();
+        // A dense rotated grid provides both columns and diagonal runs.
+        for (int radius = 1; radius <= 2; ++radius) {
+            for (int u = -radius; u <= radius; ++u) {
+                for (int v = -radius; v <= radius; ++v) {
+                    if (std::max(std::abs(u), std::abs(v)) != radius) continue;
+                    if (std::abs(u) == radius && std::abs(v) == radius) continue;
+                    CHECK(board.place(cards, 1 + 10 * (rng() % 4), back, {u+v, u-v}));
+                }
+            }
+            for (int u : {-radius, radius})
+                for (int v : {-radius, radius})
+                    CHECK(board.place(cards, 1 + 10 * (rng() % 4), back, {u+v, u-v}));
+        }
+        for (int id = 87; id <= 94; ++id) {
+            const auto& goal = dynamic_cast<const PatternObjective&>(goals.at(id));
+            int count = goal.countMatches(board, cards);
+            CHECK(count == goal.PatternObjective::countMatches(board, cards));
+            positive[id-87] += count > 0;
+        }
+    }
+    for (auto n : positive) CHECK(n > 0);
+}
+
+TEST(objectives, boundary_runs_and_shared_cards)
+{
+    auto board = start();
+    for (int i = 1; i <= Board::kBoardLimit; ++i)
+        CHECK(board.place(cards, 1, back, {-i, i}));
+    CHECK(goals.at(87).countMatches(board, cards) == 21);
+    CHECK(goals.at(95).countMatches(board, cards) == 21);
+    CHECK(goals.at(87).countMatches(board, cards) == 21);
+    CHECK(!board.place(cards, 1, back, {-65,65}));
+
+    auto column = start();
+    for (int y = 1; y <= 15; y += 2) {
+        CHECK(column.place(cards, 1, back, {-1,y}));
+        CHECK(column.place(cards, y == 9 ? 21 : 11, back, {0,y+1}));
+    }
+    // One absent tip splits eight vertices into paths of lengths four and four.
+    CHECK(goals.at(91).countMatches(column, cards) == 4);
+}
+
+TEST(objectives, same_kingdom_tips_use_general_search)
+{
+    auto board = start();
+    // The tip of the left pair is also a primary vertex of the right pair.
+    for (Coord p : {Coord{1,-1}, {1,1}, {2,2}, {2,4}, {3,5}}) {
+        if (p == Coord{2,4}) CHECK(board.place(cards, 11, back, {1,3}));
+        CHECK(board.place(cards, 1, back, p));
+    }
+    const LShapedObjective custom(200, Kingdom::Fungi, Kingdom::Fungi, {1,1});
+    CHECK(custom.countMatches(board, cards) == 1);
+}

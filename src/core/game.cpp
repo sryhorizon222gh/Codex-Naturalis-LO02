@@ -232,14 +232,7 @@ bool Game::canRest() const
         return false;
     }
     const auto& player = activePlayer();
-    for (const auto card : player.hand()) {
-        for (const auto side : {CardSide::Front, CardSide::Back}) {
-            if (!player.board().legalPositions(catalog_, card, side).empty()) {
-                return false;
-            }
-        }
-    }
-    return true;
+    return !player.board().hasPlacement(catalog_, player.hand());
 }
 
 ActionResult Game::rest(std::size_t actor)

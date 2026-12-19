@@ -203,3 +203,120 @@ TEST(ai_controllers, human_history_requires_controller)
     CHECK(stepAutomatedMatch(m, bots));
     CHECK(m.game().playerAt(0).starterSide() == test::back);
 }
+
+namespace {
+void verifyFinal(unsigned seed)
+{
+    MatchSession match(test::players(2), seed);
+    std::vector<std::unique_ptr<PlayerController>> bots;
+    bots.push_back(makeAI(AIType::Random, seed));
+    bots.push_back(makeAI(AIType::Greedy));
+    const auto& game = match.game();
+    while (game.stage() != RoundStage::Final || game.actor() != 0 || game.phase() != Phase::Place)
+        CHECK(stepAutomatedMatch(match, bots));
+    PlayerView view(game, 0);
+    const auto& board = view.selfBoard();
+    const auto& catalog = view.catalog();
+    auto goals = view.publicObjectives();
+    goals.push_back(view.selfSecretObjective().value());
+    auto score = [&](const Board& b) {
+        int points = 0;
+        for (auto id : goals) points += view.objectives().at(id).score(b, catalog);
+        return points;
+    };
+    const int base = score(board);
+    std::set<Coord> candidates;
+    for (const auto& tile : board)
+        for (auto d : kCornerOffsets) candidates.insert({tile.coord.x+d.x, tile.coord.y+d.y});
+    std::optional<std::pair<int, int>> best;
+    for (auto card : view.selfHand()) {
+        for (auto side : {CardSide::Front, CardSide::Back}) {
+            for (auto pos : candidates) {
+                if (!board.inspect(catalog, card, side, pos)) continue;
+                Board copy = board;
+                auto actual = copy.place(catalog, card, side, pos);
+                CHECK(actual);
+                int delta = score(copy) - base;
+                auto rank = std::make_pair(actual.points + delta, delta);
+                if (!best || rank > *best) best = rank;
+            }
+        }
+    }
+    const auto moves = MoveAnalyzer::analyzePlacements(view);
+    CHECK(best && !moves.empty());
+    const auto& m = moves.front();
+    CHECK(std::make_pair(m.immediatePoints + m.objectiveDelta, m.objectiveDelta) == *best);
+    if (seed == 157 || seed == 469) {
+        CHECK(best->first == 4);
+        CHECK(m.card == (seed == 157 ? 64 : 29));
+    }
+}
+}
+
+TEST(ai_controllers, final_157) { verifyFinal(157); }
+TEST(ai_controllers, final_469) { verifyFinal(469); }
+TEST(ai_controllers, final_exhaustive)
+{
+#ifdef CODEX_EXTENDED_TESTS
+    for (unsigned seed = 0; seed < 500; ++seed) verifyFinal(seed);
+#else
+    for (unsigned seed = 0; seed < 32; ++seed) verifyFinal(seed);
+    verifyFinal(255);  // Equal total, different objective points.
+#endif
+}
+
+TEST(ai_controllers, starter_market)
+{
+    std::map<CardId, std::set<CardSide>> choices;
+    for (int seed = 0; seed < 300; ++seed) {
+        Game game(test::players(2), seed);
+        PlayerView view(game, game.actor());
+        CHECK(view.selfHand().empty() && view.selfOfferedObjectives().empty());
+        choices[view.selfStarterCard()].insert(MoveAnalyzer::recommendStarterSide(view));
+    }
+    CHECK(choices.size() == 6);
+    CHECK(std::any_of(choices.begin(), choices.end(), [](const auto& p) { return p.second.size() > 1; }));
+}
+
+TEST(ai_controllers, distinct_connections)
+{
+    Game game(test::players(2), 42);
+    test::setup(game);
+    PlayerView view(game, game.actor());
+    auto moves = MoveAnalyzer::analyzeCard(view, 15, CardSide::Front);
+    auto it = std::find_if(moves.begin(), moves.end(), [](const auto& m) { return m.where == Coord{1,1}; });
+    CHECK(it != moves.end() && it->openCornerDelta == 2);
+}
+
+TEST(ai_controllers, selection_and_horizon)
+{
+    MatchSession match(test::players(3), 98);
+    std::vector<std::unique_ptr<PlayerController>> bots;
+    for (auto type : {AIType::Random, AIType::Greedy, AIType::Heuristic})
+        bots.push_back(makeAI(type, 98));
+    std::set<RoundStage> stages;
+    HeuristicWeights zero{};
+    zero.immediatePoints = zero.objectiveDelta = zero.resourceDelta = zero.openCornerDelta = 0;
+    zero.permanentResource = zero.goldPlayability = 0;
+    const auto& game = match.game();
+    while (game.phase() != Phase::Finished) {
+        if (game.phase() == Phase::Place) {
+            PlayerView view(game, game.actor());
+            stages.insert(view.stage());
+            auto all = MoveAnalyzer::analyzePlacements(view);
+            CHECK(view.canRest() == all.empty());
+            for (std::size_t k : {0, 1, 3}) {
+                auto top = MoveAnalyzer::topPlacements(view, k);
+                CHECK(top.size() == std::min(k, all.size()));
+                for (std::size_t i = 0; i < top.size(); ++i) {
+                    CHECK(top[i].card == all[i].card && top[i].side == all[i].side);
+                    CHECK(top[i].where == all[i].where && top[i].score == all[i].score);
+                }
+            }
+            for (const auto& m : MoveAnalyzer::analyzePlacements(view, zero))
+                CHECK(m.score == (view.stage() == RoundStage::Final ? m.immediatePoints + m.objectiveDelta : 0));
+        }
+        CHECK(stepAutomatedMatch(match, bots));
+    }
+    CHECK(stages.size() == 3);
+}

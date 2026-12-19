@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INCLUDE_DIRS = ("src", "tests", "tools")
-INCLUDE_FILES = (".gitignore", "CMakeLists.txt", "README.md")
+INCLUDE_FILES = (".gitignore", "CMakeLists.txt", "README.md", "ALGORITHMS.md", "progress.md")
 FORBIDDEN_EXT = {
     ".exe", ".dll", ".obj", ".o", ".a", ".lib", ".so", ".dylib", ".zip", ".pyc",
     ".pdb", ".out", ".exp", ".ilk", ".gz", ".7z", ".rar",
@@ -41,7 +41,7 @@ def collect() -> list[Path]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--output", type=Path, default=ROOT / "Projet" / "Codex-Naturalis-V3.3.1")
+    parser.add_argument("--output", type=Path, default=ROOT / "Projet" / "Codex-Naturalis-V3.4")
     args = parser.parse_args()
     try:
         files = collect()

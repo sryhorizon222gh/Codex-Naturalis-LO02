@@ -33,6 +33,10 @@ public:
         return countMatches(board, catalog) * pointsPerMatch_;
     }
     virtual int countMatches(const Board&, const CardCatalog&) const = 0;
+    virtual int countProjected(const Board& board, const CardCatalog& catalog, const ResourceBag&) const
+    {
+        return countMatches(board, catalog);
+    }
     virtual bool matchesCardHint(const PlayableCard&) const = 0;
 
 private:
@@ -54,6 +58,7 @@ private:
 
 class DiagonalObjective final : public PatternObjective {
 public:
+    int countMatches(const Board&, const CardCatalog&) const override;
     DiagonalObjective(ObjectiveId, Kingdom, bool rising);
     bool matchesCardHint(const PlayableCard&) const override;
 
@@ -63,6 +68,7 @@ private:
 
 class LShapedObjective final : public PatternObjective {
 public:
+    int countMatches(const Board&, const CardCatalog&) const override;
     LShapedObjective(ObjectiveId, Kingdom primary, Kingdom secondary, Coord tip);
     bool matchesCardHint(const PlayableCard&) const override;
 
@@ -72,6 +78,7 @@ private:
 
 class SymbolCountObjective final : public Objective {
 public:
+    int countProjected(const Board&, const CardCatalog&, const ResourceBag&) const override;
     SymbolCountObjective(ObjectiveId, Symbol, int count, int points = 2);
     int countMatches(const Board&, const CardCatalog&) const override;
     bool matchesCardHint(const PlayableCard&) const override;
@@ -83,6 +90,7 @@ private:
 
 class ObjectSetObjective final : public Objective {
 public:
+    int countProjected(const Board&, const CardCatalog&, const ResourceBag&) const override;
     ObjectSetObjective(ObjectiveId, std::vector<Symbol>, int points = 3);
     int countMatches(const Board&, const CardCatalog&) const override;
     bool matchesCardHint(const PlayableCard&) const override;

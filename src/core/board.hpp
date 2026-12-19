@@ -58,6 +58,7 @@ public:
     const PlacedCard* find(Coord) const;
     const Tiles& tiles() const { return tiles_; }
 
+    bool hasPlacement(const CardCatalog&, const std::vector<CardId>&) const;
     ActionResult placeStarter(const CardCatalog&, CardId, CardSide);
     PlacementPreview inspect(const CardCatalog&, CardId, CardSide, Coord) const;
     PlacementPreview place(const CardCatalog&, CardId, CardSide, Coord);
@@ -66,7 +67,42 @@ public:
     ResourceBag visibleCounts(const CardCatalog&) const;
 
 private:
+    friend class PlacementBatch;
+    PlacementPreview geometry(const CardCatalog&, Coord) const;
+    void apply(CardId, CardSide, Coord, const PlacementPreview&);
     Tiles tiles_;
+};
+
+class PlacementBatch {
+public:
+    // Own the position so subsequent changes to the source cannot invalidate sites.
+    PlacementBatch(const Board&, const CardCatalog&);
+    const ResourceBag& visible() const { return visible_; }
+    std::vector<std::pair<Coord, PlacementPreview>> previews(CardId, CardSide) const;
+
+    template<class Visitor>
+    void simulate(CardId id, CardSide side, Visitor visit) const
+    {
+        const auto moves = previews(id, side);
+        if (moves.empty()) return;
+        Board scratch = board_;
+        for (const auto& [pos, preview] : moves) {
+            scratch.apply(id, side, pos, preview);
+            visit(pos, preview, static_cast<const Board&>(scratch),
+                  connectionDelta(pos, catalog_.at(id).face(side)));
+            // Geometry accepts only previously uncovered ports.
+            scratch.tiles_.erase(pos);
+            for (auto [neighbor, port] : preview.covered)
+                scratch.tiles_.at(neighbor).covered.reset(port);
+        }
+    }
+
+private:
+    int connectionDelta(Coord, const Face&) const;
+    Board board_;
+    const CardCatalog& catalog_;
+    ResourceBag visible_;
+    std::map<Coord, PlacementPreview> sites_;
 };
 
 }  // namespace codex

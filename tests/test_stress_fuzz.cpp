@@ -61,3 +61,22 @@ TEST(stress_fuzz, seeded_matches)
         if (batch < 2) replay(match);
     }
 }
+
+#ifdef CODEX_EXTENDED_TESTS
+TEST(stress_fuzz, release_matrix)
+{
+    for (int i = 0; i < 1000; ++i) {
+        const int n = 1 + i % 4;
+        MatchConfig config;
+        if (i / 4 % 2) config.expansion = expansions::ExpansionId::Chronicles;
+        config.rules.rivalDifficulty = static_cast<RivalDifficulty>(i / 8 % 3);
+        MatchSession match(test::players(n), 34000 + i, config);
+        std::vector<std::unique_ptr<PlayerController>> bots;
+        for (int seat = 0; seat < n; ++seat)
+            bots.push_back(makeAI(static_cast<AIType>((i / 24 + seat) % 3), 34000 + i + seat));
+        CHECK(runAutomatedMatch(match, bots, 2000, true) > 0);
+        CHECK(match.game().result());
+        if (i % 37 == 0) replay(match);
+    }
+}
+#endif

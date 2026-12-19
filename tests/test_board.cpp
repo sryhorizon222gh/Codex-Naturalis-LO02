@@ -99,3 +99,70 @@ TEST(board, surrounded_spot)
     }
     CHECK(legal.empty());
 }
+
+TEST(board, batch_matches_individual_placements)
+{
+    const auto cards = StandardCardFactory{}.createCatalog();
+    Board board;
+    CHECK(board.placeStarter(cards, 81, back));
+    std::mt19937 rng(34);
+    bool multiple = false, paid = false;
+    for (int turn = 0; turn < 18; ++turn) {
+        std::set<Coord> candidates;
+        for (const auto& tile : board)
+            for (auto d : kCornerOffsets) candidates.insert({tile.coord.x+d.x, tile.coord.y+d.y});
+        const PlacementBatch batch(board, cards);
+        const auto sites = board.legalPositions(cards, 1, back);
+        for (int id : {1, 15, 38, 47, 62, 64}) {
+            for (auto side : {front, back}) {
+                auto moves = batch.previews(id, side);
+                std::size_t index = 0;
+                for (auto pos : candidates) {
+                    if (!board.inspect(cards, id, side, pos)) continue;
+                    CHECK(index < moves.size() && moves[index].first == pos);
+                    const auto& preview = moves[index++].second;
+                    Board copy = board;
+                    auto actual = copy.place(cards, id, side, pos);
+                    CHECK(actual && actual.points == preview.points && actual.covered == preview.covered);
+                    CHECK(copy.visibleCounts(cards) == preview.visibleAfter);
+                    multiple |= actual.covered.size() >= 2;
+                    paid |= id > 40 && side == front;
+                }
+                CHECK(index == moves.size());
+                batch.simulate(id, side, [&](Coord, const PlacementPreview& p, const Board& next, int delta) {
+                    CHECK(next.visibleCounts(cards) == p.visibleAfter);
+                    CHECK(int(next.legalPositions(cards, 1, back).size()) - int(sites.size()) == delta);
+                });
+            }
+        }
+        CHECK(!sites.empty());
+        CHECK(board.place(cards, 1 + 10 * (turn % 4), turn % 5 ? back : front, sites[rng() % sites.size()]));
+    }
+    CHECK(multiple && paid);
+}
+
+TEST(board, sparse_bag_order_and_removal)
+{
+    ResourceBag bag;
+    std::map<Symbol, int> reference;
+    std::mt19937 rng(42);
+    for (int i = 0; i < 1000; ++i) {
+        Symbol s = static_cast<Symbol>(rng() % 7);
+        if (rng() % 2) {
+            bag.add(s);
+            ++reference[s];
+        } else {
+            CHECK(bag.remove(s) == (reference.count(s) > 0));
+            if (reference.count(s) && !--reference[s]) reference.erase(s);
+        }
+        ResourceBag rebuilt;
+        for (auto [key, count] : reference) rebuilt.add(key, count);
+        CHECK(rebuilt == bag);
+        auto it = bag.begin();
+        for (auto [key, count] : reference) {
+            CHECK(it != bag.end() && it->first == key && it->second == count);
+            ++it;
+        }
+        CHECK(it == bag.end());
+    }
+}

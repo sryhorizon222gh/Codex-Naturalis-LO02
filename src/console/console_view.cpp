@@ -160,16 +160,17 @@ void showGoalsProgress(std::ostream& out, const Game& game)
     auto progress = [&](ObjectiveId id) {
         const auto& objective = game.objectives().at(id);
         showObjective(out, objective);
-        const int points = objective.score(board, game.catalog());
+        const int matches = objective.countMatches(board, game.catalog());
+        const int points = matches * objective.pointsPerMatch();
         total += points;
-        out << "    Progress: " << objective.countMatches(board, game.catalog())
+        out << "    Progress: " << matches
             << " match(es) | +" << points << " pts\n";
     };
     out << "Public Objectives\n";
     for (auto id : game.publicObjectives()) progress(id);
     out << "Secret Objective\n";
     progress(*player.secretObjective());
-    const int immediate = game.scores().at(game.actor()).immediateScore;
+    const int immediate = player.immediateScore();
     out << "Projected total: " << immediate + total << " pts (immediate " << immediate
         << " + objectives " << total << ")\n";
 }
@@ -184,7 +185,7 @@ void showHint(std::ostream& out, const Game& game)
             out << "Hint: no legal placement available. Enter rest.\n";
             return;
         }
-        const auto moves = ai::MoveAnalyzer::analyzePlacements(view);
+        const auto moves = ai::MoveAnalyzer::topPlacements(view, 3);
         const auto n = std::min<std::size_t>(3, moves.size());
         hints << "Placement Hints (top " << n << ")\n";
         for (std::size_t i = 0; i < n; ++i) {
