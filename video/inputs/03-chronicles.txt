@@ -1,0 +1,9 @@
+rules expansion chronicles
+3
+ai heuristic H
+
+ai greedy G
+
+ai random R
+
+q

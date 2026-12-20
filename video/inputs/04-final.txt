@@ -1,0 +1,10 @@
+4
+ai heuristic H
+
+ai greedy G
+
+ai random R
+
+ai heuristic K
+
+q
