@@ -2,23 +2,23 @@
 
 # Codex Naturalis
 
-`LO02` · `C++17` · `CMake 3.20+` · `v3.5.0`
+`LO02` · `C++17` · `CMake 3.20+` · `v3.5.1`
 
 LO02 课程策略卡牌游戏。可以单人挑战 Tybor，也可以由 2–4 名真人或 AI 在同一台电脑上对局。控制台使用英文。
 
-[下载 v3.5.0](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/tag/v3.5.0) · [算法说明](ALGORITHMS.md) · [开发记录](progress.md)
+[下载 v3.5.1](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/tag/v3.5.1) · [算法说明](ALGORITHMS.md) · [开发记录](progress.md)
 
 ## 快速开始
 
-需要 C++17 编译器和 CMake 3.20 及以上版本。游戏只依赖标准库。安装 Ninja 后，在项目根目录执行以下命令。
+需要 C++17 编译器和 CMake 3.20 及以上版本。Ninja 可选。在项目根目录执行以下命令。
 
 ```sh
-cmake -S . -B build -G Ninja
-cmake --build build
+cmake -S . -B build
+cmake --build build --config Release
 ./build/codex_naturalis --style ascii --seed 1 --no-save
 ```
 
-Windows 下使用 `build\codex_naturalis.exe`。启用 `--no-save` 后，存档和成就仅保留到本次退出。
+Windows 下运行 `build\codex_naturalis.exe`，使用 Visual Studio 生成器时运行 `build\Release\codex_naturalis.exe`。启用 `--no-save` 后，存档和成就仅保留到本次退出。
 
 > **第一次玩？** 输入 `howto` 看玩法，输入 `help` 查命令，在主菜单输入 `rules` 查看设置。
 
@@ -28,7 +28,7 @@ Windows 下使用 `build\codex_naturalis.exe`。启用 `--no-save` 后，存档�
 2. 输入 `b` 选择起始牌背面，再输入 `1` 选择秘密目标。
 3. 输入 `hint`。第一条建议能得 1 分，5.2 是用于排序的评估值。
 4. 输入 `l 74 f`，正面还缺两个昆虫符号。输入 `l 74 b` 查看背面的四个合法位置。
-5. 输入 `p #2` 盖住一个真菌符号，并获得一个永久昆虫符号。
+5. 位置 2 显示 `-1 Fungi +1 Insect`。输入 `p #2` 盖住一个真菌符号，并获得一个永久昆虫符号。
 6. 输入 `3` 补牌。观察 Tybor 从两列各拿一张牌，再输入 `progress` 查看进度。
 
 ## 玩法说明
@@ -50,7 +50,7 @@ Windows 下使用 `build\codex_naturalis.exe`。启用 `--no-save` 后，存档�
 | 输入 | 操作 |
 | --- | --- |
 | `howto` / `help` / `?` | 玩法或命令表。 |
-| `l ID f` / `l ID b` | 按牌号预览正面或背面（小写 L）。 |
+| `l ID f` / `l ID b` | 按牌号预览正面或背面的合法落点、即时分和可见符号净变化（小写 L）。 |
 | `p #1` / `p 1` | 选择本回合最近一次预览的第一个位置。 |
 | `p ID f X Y` | 直接放置。背面用 `b`。X 向右递增，Y 向下递增。 |
 | `1–6` / `rest` | 补牌时选择来源，无法合法放牌时可休息。 |
@@ -90,10 +90,10 @@ Windows 下使用 `build\codex_naturalis.exe`。启用 `--no-save` 后，存档�
 ## 测试与课程导出
 
 ```sh
-ctest --test-dir build --output-on-failure
+ctest --test-dir build -C Release --output-on-failure
 cmake -S . -B build -DCODEX_EXTENDED_TESTS=ON
-cmake --build build
-ctest --test-dir build --output-on-failure
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 启用 `BUILD_TESTING` 后，`codex_tests` 默认运行全部 14 组测试，也可传入组名。扩展测试包含 1000 局对局。
@@ -114,7 +114,7 @@ python3 tools/export_course_zip.py
 python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
-第一条命令检查文件。后两条导出命令任选其一，将源码和三份 README 复制到新建或空目录（默认 `Projet/Codex-Naturalis-V3.5.0`）。ZIP 需另行打包。
+第一条命令检查文件。后两条导出命令任选其一，将源码和三份 README 复制到新建或空目录（默认 `Projet/Codex-Naturalis-V3.5.1`）。ZIP 需另行打包。
 
 ---
 

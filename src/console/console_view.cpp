@@ -37,7 +37,8 @@ void showScores(std::ostream& out, const Game& game, bool boards)
     for (const auto& row : game.scores()) {
         out << "  " << row.name;
         if (row.color) out << " (" << toString(*row.color) << ')';
-        if (seat == game.firstPlayer()) out << " [FIRST]";
+        if (game.phase() != Phase::SetupStarter && game.phase() != Phase::SetupObjective &&
+            seat == game.firstPlayer()) out << " [FIRST]";
         out << " | " << row.immediateScore << " pts";
         if (row.isRival) {
             const auto& rival = *game.rival();
@@ -318,10 +319,11 @@ Preview listSpots(std::ostream& out, const Game& game, CardId id, CardSide side)
 {
     Preview cache{id, side, {}};
     const auto& board = game.activePlayer().board();
-    const auto positions = board.previews(game.catalog(), id, side);
+    const PlacementBatch batch(board, game.catalog());
+    const auto& visible = batch.visible();
+    const auto positions = batch.previews(id, side);
     if (positions.empty()) {
         const auto& cost = game.catalog().at(id).cost(side);
-        const auto visible = board.visibleCounts(game.catalog());
         if (!visible.contains(cost)) {
             out << "Gold requirements not met. Missing";
             for (auto [symbol, count] : cost) {
@@ -339,7 +341,17 @@ Preview listSpots(std::ostream& out, const Game& game, CardId id, CardSide side)
     std::size_t index = 0;
     for (const auto& [point, preview] : positions) {
         out << '[' << ++index << "] (" << point.x << ", " << point.y << ") +"
-            << preview.points << " pts, covers " << preview.covered.size() << '\n';
+            << preview.points << " pts, covers " << preview.covered.size() << " |";
+        if (preview.visibleAfter == visible) out << " symbols unchanged";
+        for (auto [symbol, count] : visible) {
+            const int lost = count - preview.visibleAfter.count(symbol);
+            if (lost > 0) out << " -" << lost << ' ' << toString(symbol);
+        }
+        for (auto [symbol, count] : preview.visibleAfter) {
+            const int gained = count - visible.count(symbol);
+            if (gained > 0) out << " +" << gained << ' ' << toString(symbol);
+        }
+        out << '\n';
     }
     return cache;
 }

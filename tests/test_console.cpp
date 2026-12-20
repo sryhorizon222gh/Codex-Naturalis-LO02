@@ -114,6 +114,30 @@ TEST(console, commands)
     CHECK(quit.find("List legal spots") == std::string::npos);
 }
 
+TEST(console, invalid_preview_clears_old_spots)
+{
+    for (auto request : {"l", "l 8", "l 8 f extra", "l 8 unknown", "l 74 f"}) {
+        const auto text = run(std::string("easy\nA\n\nb\n1\nl 74 b\n") + request + "\np #2\n", 1);
+        EXPECT_TEXT(text, "[2] (1, -1)", "No preview cached.");
+        CHECK(text.find("Placed ") == text.npos);
+    }
+}
+
+TEST(console, preview_symbol_changes)
+{
+    const auto text = run("easy\nA\n\nb\n1\nl 74 b\nhowto\np #2\n", 1);
+    EXPECT_TEXT(text, "[1] (-1, -1) +0 pts, covers 1 | symbols unchanged",
+                "[2] (1, -1) +0 pts, covers 1 | -1 Fungi +1 Insect",
+                "Placed Insect Gold 74", "Visible symbols | Plant 1 | Animal 1 | Insect 2");
+}
+
+TEST(console, replay_hides_first_player_during_setup)
+{
+    const auto text = run("2\nA\n\nB\n\nn\nreplay\nboards\nq\nb\nb\n\n1\n\nreplay\nend\nboards\nq\n1\n\n", 1);
+    EXPECT_TEXT(text, "Step 0/0", "Step 3/3", "First player: B", "B (Blue) [FIRST]");
+    CHECK(text.find("[FIRST]") > text.find("First player: B"));
+}
+
 TEST(console, early_eof)
 {
     EXPECT_TEXT(run(""), "Players [1-4]");
@@ -225,10 +249,26 @@ TEST(console, damaged_profile)
     CHECK(store.load().data == "version=2\n");
 }
 
+TEST(console, unreadable_profile_never_overwritten)
+{
+    struct UnreadableStore final : achievements::ProfileStore {
+        int writes = 0;
+        achievements::LoadResult load() const override { return {{}, false, "read failed"}; }
+        std::string save(std::string_view) override { ++writes; return {}; }
+    } store;
+    Game g(players(1), 7);
+    setup(g);
+    std::istringstream in(opening + direct(g) + "save\nmenu\ny\nq\n");
+    std::ostringstream out;
+    CHECK(runConsole(in, out, 7, store) == 0);
+    CHECK(store.writes == 0);
+    EXPECT_TEXT(out.str(), "could not load achievements (read failed)", "starting in memory", "Saved match");
+}
+
 TEST(console, achievement_store_warnings)
 {
     struct BrokenStore final : achievements::ProfileStore {
-        achievements::LoadResult load() const override { return {{}, false, "read failed"}; }
+        achievements::LoadResult load() const override { return {}; }
         std::string save(std::string_view) override { return "write failed"; }
     } store;
     Game g(players(1), 7);
@@ -237,8 +277,7 @@ TEST(console, achievement_store_warnings)
     std::ostringstream out;
     CHECK(runConsole(in, out, 7, store) == 0);
     const auto text = out.str();
-    EXPECT_TEXT(text, "Warning: could not load achievements (read failed). Starting with an empty profile.",
-                "Warning: could not save achievements (write failed).");
+    EXPECT_TEXT(text, "Warning: could not save achievements (write failed).");
     CHECK(text.find("Warning: could not save") == text.rfind("Warning: could not save"));
 }
 

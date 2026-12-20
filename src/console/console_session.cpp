@@ -13,9 +13,11 @@ AchievementProfile loadProfile(std::ostream& output, ProfileStore*& activeStore,
 {
     const auto load = activeStore->load();
     achievements::AchievementProfile profile;
-    if (!load.error.empty())
-        output << "Warning: could not load achievements (" << load.error << "). Starting with an empty profile.\n";
-    else if (load.found) {
+    if (!load.error.empty()) {
+        output << "Warning: could not load achievements (" << load.error
+               << "). Keeping existing file untouched and starting in memory.\n";
+        activeStore = &fallbackStore;
+    } else if (load.found) {
         const auto parsed = achievements::parseSnapshot(load.data);
         if (!parsed.error.empty()) {
             output << "Warning: could not parse achievements (" << parsed.error

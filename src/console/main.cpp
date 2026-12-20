@@ -40,8 +40,10 @@ struct Terminal {
     {
         if (inputCP) SetConsoleCP(CP_UTF8);
         if (outputCP) SetConsoleOutputCP(CP_UTF8);
+#ifdef ENABLE_VIRTUAL_TERMINAL_PROCESSING
         color = GetConsoleMode(output, &mode) &&
                 SetConsoleMode(output, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+#endif
     }
 
     ~Terminal()

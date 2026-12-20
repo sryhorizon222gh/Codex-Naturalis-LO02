@@ -1,5 +1,7 @@
 #include "fixtures.hpp"
 
+#include <cstdlib>
+
 using namespace test;
 
 namespace {

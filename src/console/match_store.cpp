@@ -83,8 +83,11 @@ SaveLoadResult FileMatchStore::load(std::string_view name) const
     if (!isValidSaveName(name)) return {{}, false, "invalid save name"};
     const auto target = directory_ / (std::string(name) + ".txt");
     std::error_code ec;
-    if (!fs::exists(target, ec)) return {{}, false, ec ? ec.message() : ""};
-    if (!fs::is_regular_file(target, ec)) return {{}, false, "save is not a regular file"};
+    const auto st = fs::symlink_status(target, ec);
+    if (st.type() == fs::file_type::not_found) return {};
+    if (ec) return {{}, false, ec.message()};
+    if (fs::is_symlink(st)) return {{}, false, "save is a symbolic link"};
+    if (!fs::is_regular_file(st)) return {{}, false, "save is not a regular file"};
     std::ifstream in(target, std::ios::binary);
     if (!in) return {{}, false, "cannot open save"};
     std::string data;

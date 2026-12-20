@@ -2,23 +2,23 @@
 
 # Codex Naturalis
 
-`LO02` · `C++17` · `CMake 3.20+` · `v3.5.0`
+`LO02` · `C++17` · `CMake 3.20+` · `v3.5.1`
 
 Jeu de cartes stratégique réalisé pour le cours LO02. Affrontez Tybor en solo ou jouez à 2–4 sur un même clavier, avec ou sans IA. La console est en anglais.
 
-[Télécharger la v3.5.0](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/tag/v3.5.0) · [Algorithmes](ALGORITHMS.md) · [Historique](progress.md)
+[Télécharger la v3.5.1](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/tag/v3.5.1) · [Algorithmes](ALGORITHMS.md) · [Historique](progress.md)
 
 ## Démarrage rapide
 
-Utilisez un compilateur C++17 et CMake 3.20 ou ultérieur. Le jeu utilise uniquement la bibliothèque standard. Installez Ninja et lancez ces commandes à la racine du projet.
+Utilisez un compilateur C++17 et CMake 3.20 ou ultérieur. Lancez ces commandes à la racine du projet. Ninja est facultatif.
 
 ```sh
-cmake -S . -B build -G Ninja
-cmake --build build
+cmake -S . -B build
+cmake --build build --config Release
 ./build/codex_naturalis --style ascii --seed 1 --no-save
 ```
 
-Sous Windows, utilisez `build\codex_naturalis.exe`. Avec `--no-save`, les sauvegardes et les succès restent en mémoire jusqu’à la fermeture du jeu.
+Sous Windows, lancez `build\codex_naturalis.exe` ou, avec Visual Studio, `build\Release\codex_naturalis.exe`. Avec `--no-save`, les sauvegardes et les succès restent en mémoire jusqu’à la fermeture du jeu.
 
 > **Première partie ?** Tapez `howto` pour les règles, `help` pour les commandes ou `rules` au menu principal pour les paramètres.
 
@@ -28,7 +28,7 @@ Sous Windows, utilisez `build\codex_naturalis.exe`. Avec `--no-save`, les sauveg
 2. Choisissez `b` pour le verso de la carte de départ et `1` pour l’objectif secret.
 3. Tapez `hint`. Le premier coup proposé rapporte 1 point. Sa note de 5,2 sert à classer les coups.
 4. Essayez `l 74 f`. Il manque deux symboles Insecte. Avec `l 74 b`, vous voyez quatre emplacements possibles pour le verso.
-5. Tapez `p #2` pour recouvrir un symbole Champignon et gagner un symbole Insecte permanent.
+5. L’emplacement 2 indique `-1 Fungi +1 Insect`. Tapez `p #2` pour y jouer la carte.
 6. Piochez avec `3`. Observez Tybor prendre une carte par colonne, puis tapez `progress`.
 
 ## Règles du jeu
@@ -50,7 +50,7 @@ Ces réglages du menu s’appliquent aux nouvelles parties. Choisissez un seuil 
 | Saisie | Action |
 | --- | --- |
 | `howto` / `help` / `?` | Règles ou liste des commandes. |
-| `l ID f` / `l ID b` | Prévisualiser le recto ou le verso par numéro (L minuscule). |
+| `l ID f` / `l ID b` | Afficher les emplacements possibles, les points et la variation nette des symboles visibles par numéro de carte (L minuscule). |
 | `p #1` / `p 1` | Choisir la première position du dernier aperçu du tour. |
 | `p ID f X Y` | Poser directement. Utiliser `b` pour le verso. X croît vers la droite et Y vers le bas. |
 | `1–6` / `rest` | Choisir où piocher ou passer si aucune pose n’est possible. |
@@ -90,10 +90,10 @@ Ces réglages du menu s’appliquent aux nouvelles parties. Choisissez un seuil 
 ## Tests et export pour le cours
 
 ```sh
-ctest --test-dir build --output-on-failure
+ctest --test-dir build -C Release --output-on-failure
 cmake -S . -B build -DCODEX_EXTENDED_TESTS=ON
-cmake --build build
-ctest --test-dir build --output-on-failure
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 Avec `BUILD_TESTING`, `codex_tests` exécute les 14 groupes ou le groupe indiqué en argument. Les tests étendus incluent 1 000 parties.
@@ -114,7 +114,7 @@ python3 tools/export_course_zip.py
 python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
-La première commande vérifie les fichiers. Choisissez ensuite une des deux commandes d’export pour copier les sources et les trois README dans un dossier nouveau ou vide (par défaut `Projet/Codex-Naturalis-V3.5.0`). Créez le ZIP séparément.
+La première commande vérifie les fichiers. Choisissez ensuite une des deux commandes d’export pour copier les sources et les trois README dans un dossier nouveau ou vide (par défaut `Projet/Codex-Naturalis-V3.5.1`). Créez le ZIP séparément.
 
 ---
 

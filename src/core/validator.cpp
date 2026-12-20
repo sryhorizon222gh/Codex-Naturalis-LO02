@@ -83,34 +83,34 @@ void validateEvents(const Game& game, ValidationReport& report)
     for (const auto& event : events) {
         if (std::holds_alternative<GameStarted>(event) && &event != &events.front()) {
             report.errors.emplace_back("Duplicate game start");
-        } else if (const auto* e = std::get_if<StarterPlaced>(&event)) {
+        } else if (const auto* starter = std::get_if<StarterPlaced>(&event)) {
             const auto& player = game.playerAt(starters);
-            if (e->seat != starters || e->card != player.starterCard() || e->side != player.starterSide())
+            if (starter->seat != starters || starter->card != player.starterCard() || starter->side != player.starterSide())
                 report.errors.emplace_back("Starter event mismatch");
             ++starters;
-        } else if (const auto* e = std::get_if<ObjectivesRevealed>(&event)) {
-            if (revealed || starters != n || e->objectives != game.publicObjectives())
+        } else if (const auto* reveal = std::get_if<ObjectivesRevealed>(&event)) {
+            if (revealed || starters != n || reveal->objectives != game.publicObjectives())
                 report.errors.emplace_back("Objective reveal mismatch");
             revealed = true;
-        } else if (const auto* e = std::get_if<SecretObjectiveChosen>(&event)) {
-            if (!revealed || e->seat != choices) report.errors.emplace_back("Objective choice mismatch");
+        } else if (const auto* choice = std::get_if<SecretObjectiveChosen>(&event)) {
+            if (!revealed || choice->seat != choices) report.errors.emplace_back("Objective choice mismatch");
             ++choices;
-        } else if (const auto* e = std::get_if<TurnChanged>(&event)) {
-            if (choices != n || e->seat != (game.firstPlayer() + turns) % points.size() ||
-                e->round != static_cast<int>(turns / points.size() + 1))
+        } else if (const auto* turn = std::get_if<TurnChanged>(&event)) {
+            if (choices != n || turn->seat != (game.firstPlayer() + turns) % points.size() ||
+                turn->round != static_cast<int>(turns / points.size() + 1))
                 report.errors.emplace_back("Turn event mismatch");
             ++turns;
             awaitingDraw = false;
-        } else if (const auto* e = std::get_if<PointsEarned>(&event)) {
-            points.at(e->seat) += e->points;
+        } else if (const auto* earned = std::get_if<PointsEarned>(&event)) {
+            points.at(earned->seat) += earned->points;
         } else if (std::holds_alternative<CardPlaced>(event) || std::holds_alternative<PlayerRested>(event)) {
             awaitingDraw = true;
-        } else if (const auto* e = std::get_if<EndTriggered>(&event)) {
+        } else if (const auto* trigger = std::get_if<EndTriggered>(&event)) {
             if (reason) report.errors.emplace_back("Duplicate end trigger");
-            reason = e->reason;
-        } else if (const auto* e = std::get_if<GameFinished>(&event)) {
-            if (&event != &events.back() || !game.result() || e->winners != game.result()->winners ||
-                e->reason != game.endReason()) report.errors.emplace_back("Final event mismatch");
+            reason = trigger->reason;
+        } else if (const auto* finish = std::get_if<GameFinished>(&event)) {
+            if (&event != &events.back() || !game.result() || finish->winners != game.result()->winners ||
+                finish->reason != game.endReason()) report.errors.emplace_back("Final event mismatch");
         }
     }
     const bool setup = game.phase() == Phase::SetupStarter;

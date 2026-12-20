@@ -95,6 +95,10 @@ TEST(saves, names_and_repositories)
     for (auto file : {"link.txt", "link.txt.tmp"}) {
         fs::create_symlink(dir / "z.txt", dir / file, ec);
         if (!ec) {
+            if (dir / file == dir / "link.txt") {
+                const auto link = files.load("link");
+                CHECK(!link.found && !link.error.empty() && link.data.empty());
+            }
             CHECK(!files.save("link", "bad").empty());
             CHECK(files.list().names.size() == 2);
             fs::remove(dir / file);
