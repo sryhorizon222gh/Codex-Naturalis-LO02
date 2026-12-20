@@ -1,5 +1,50 @@
 # Codex Naturalis development history
 
+## v3.5.1
+
+Changes since v3.5.0, including the multilingual README update in `28281e4`.
+
+- Hide the first-player marker in replay until everyone has chosen a secret
+  objective. Invalidate the old placement list whenever a new list is requested,
+  including incomplete commands. Show the net change in visible symbols at
+  each legal position using the same preview as the rules engine.
+- Keep achievements in memory if reading the profile fails. Reject symbolic
+  links to match files consistently when loading, saving and deleting.
+- Make Ninja optional for quick start, avoid shadowed event names, and skip
+  automatic color activation if the Windows SDK lacks the terminal flag.
+- The three README files bring the course export to 81 files. No changes to
+  the catalog, shuffle, scoring or save format. One save per catalog made by
+  the original build was byte-identical after loading, undoing, redoing and
+  saving with v3.5.1.
+
+### Validation
+
+On macOS with Apple Clang 16 and CMake 4.5.1, all 14 CTest groups passed
+in each configuration.
+
+| Build | Result |
+| --- | --- |
+| Default generator, no Ninja option | 133/133 tests |
+| Clean course export, Release, extended tests | 134/134 tests, including 1,000 additional games |
+| Debug, full LTO, AddressSanitizer and UndefinedBehaviorSanitizer | 14/14 groups |
+
+The Release build included `codex_bench` and passed with `-Wall -Wextra
+-Wpedantic -Wshadow -Werror`. The seed 1 walkthrough and full console
+games with 2, 3 and 4 AI seats passed. For both catalogs the 12-game
+benchmark output matched v3.5.0 at seed 1. The export matched all 81 tracked
+paths and rejected both a nonempty destination and a test object file.
+Clang static analysis reported no diagnostics in the ten changed C++
+translation units. Ruff passed for the export script. Windows and Linux
+builds were not tested.
+
+### Card data references
+
+The mechanical reference in `src/core/base_cards.inc` is the local
+`data.json` from the 2023–2024 Politecnico di Milano Codex Naturalis demo.
+The corner layouts of cards 38, 47 and 62 follow the illustrations on pages
+6, 5 and 7 respectively of the seven-page course rulebook. The course export
+does not include the Java application, JSON file or card images.
+
 ## v3.5.0
 
 Changes since v3.4.1 (`efe6d69`).

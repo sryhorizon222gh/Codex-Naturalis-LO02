@@ -2,23 +2,23 @@
 
 # Codex Naturalis
 
-`LO02` · `C++17` · `CMake 3.20+` · `v3.5.0`
+`LO02` · `C++17` · `CMake 3.20+` · `v3.5.1`
 
 A strategy card game for the LO02 course. Play solo against Tybor or share a keyboard with 2–4 human or AI players. The console uses English.
 
-[Download v3.5.0](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/tag/v3.5.0) · [Algorithms](ALGORITHMS.md) · [Development history](progress.md)
+[Download v3.5.1](https://github.com/sryhorizon222gh/Codex-Naturalis-LO02/releases/tag/v3.5.1) · [Algorithms](ALGORITHMS.md) · [Development history](progress.md)
 
 ## Quick start
 
-Use a C++17 compiler and CMake 3.20+. The game uses only the standard library. Run these commands from the project root with Ninja installed.
+Use a C++17 compiler and CMake 3.20+. Run the following commands from the project root. Ninja is optional.
 
 ```sh
-cmake -S . -B build -G Ninja
-cmake --build build
+cmake -S . -B build
+cmake --build build --config Release
 ./build/codex_naturalis --style ascii --seed 1 --no-save
 ```
 
-On Windows, use `build\codex_naturalis.exe`. With `--no-save`, saves and achievements stay in memory until exit.
+On Windows, run `build\codex_naturalis.exe` or `build\Release\codex_naturalis.exe` with Visual Studio. With `--no-save`, saves and achievements stay in memory until exit.
 
 > **First game?** Type `howto` for the rules, `help` for commands or `rules` at the main menu for settings.
 
@@ -28,7 +28,7 @@ On Windows, use `build\codex_naturalis.exe`. With `--no-save`, saves and achieve
 2. Choose `b` for the starter and `1` for your secret objective.
 3. Type `hint`. The first suggestion earns 1 point. Its rating of 5.2 ranks the move.
 4. Try `l 74 f`. You need two more Insect symbols. Use `l 74 b` to see four legal spots for the back.
-5. Enter `p #2` to cover a Fungi symbol and gain a permanent Insect symbol.
+5. Spot 2 shows `-1 Fungi +1 Insect`. Enter `p #2` to play there.
 6. Draw with `3`. Watch Tybor take one card per column, then type `progress`.
 
 ## How to play
@@ -50,7 +50,7 @@ These menu settings apply to future games. Use a positive target. Saves retain t
 | Input | Action |
 | --- | --- |
 | `howto` / `help` / `?` | Rules or command list. |
-| `l ID f` / `l ID b` | Preview front or back by card number (lowercase L). |
+| `l ID f` / `l ID b` | Preview legal spots, points and net changes in visible symbols by card number (lowercase L). |
 | `p #1` / `p 1` | Use spot 1 from the latest preview this turn. |
 | `p ID f X Y` | Place directly. Use `b` for the back. X increases rightward, Y downward. |
 | `1–6` / `rest` | Choose a draw source, or rest if no placement is legal. |
@@ -90,10 +90,10 @@ These menu settings apply to future games. Use a positive target. Saves retain t
 ## Tests and course export
 
 ```sh
-ctest --test-dir build --output-on-failure
+ctest --test-dir build -C Release --output-on-failure
 cmake -S . -B build -DCODEX_EXTENDED_TESTS=ON
-cmake --build build
-ctest --test-dir build --output-on-failure
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 With `BUILD_TESTING` enabled, `codex_tests` runs all 14 groups or one named group. Extended tests include 1,000 matches.
@@ -114,7 +114,7 @@ python3 tools/export_course_zip.py
 python3 tools/export_course_zip.py --output /tmp/codex-course
 ```
 
-The first command validates the files. Choose either export command to copy sources and all three READMEs into a new or empty directory (default `Projet/Codex-Naturalis-V3.5.0`). Create the ZIP separately.
+The first command validates the files. Choose either export command to copy sources and all three READMEs into a new or empty directory (default `Projet/Codex-Naturalis-V3.5.1`). Create the ZIP separately.
 
 ---
 

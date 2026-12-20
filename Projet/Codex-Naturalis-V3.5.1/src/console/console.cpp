@@ -153,6 +153,7 @@ bool Console::place(MatchSession& match)
         std::istringstream command(line);
         std::vector<std::string> words;
         for (std::string word; command >> word;) words.push_back(word);
+        if (!words.empty() && words.front() == "l") cache = {};
         CardId id;
         CardSide side;
         Coord where;
@@ -172,7 +173,6 @@ bool Console::place(MatchSession& match)
             side = cache.side;
             where = cache.spots[*n - 1];
         } else if ((words.size() == 3 && words[0] == "l") || (words.size() == 5 && words[0] == "p")) {
-            if (words[0] == "l") cache = {};
             const auto card = numberFrom(words[1], 1, std::numeric_limits<int>::max());
             const auto face = sideFrom(words[2]);
             if (!card || !game.activePlayer().hasCardInHand(*card) || !face) {
@@ -363,7 +363,7 @@ void Console::play(MatchSession match, bool loaded)
 
 void Console::menu(std::uint32_t& seed)
 {
-    out << "\nCodex Naturalis v3.5.0\n1 vs Tybor (easy/standard/hard) | 2-4 local/AI players | rules | load | saves | delete <name> | replay | style | ach\n";
+    out << "\nCodex Naturalis v3.5.1\n1 vs Tybor (easy/standard/hard) | 2-4 local/AI players | rules | load | saves | delete <name> | replay | style | ach\n";
     showRules(out, defaults_.rules, toString(defaults_.expansion));
     const auto line = lower(read("Players [1-4] (howto/help/q) > "));
     if (line == "q" || line == "quit") throw Navigation::Quit;

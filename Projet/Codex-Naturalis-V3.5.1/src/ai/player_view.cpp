@@ -64,10 +64,10 @@ std::size_t PlayerView::decisionIndex() const
 {
     std::size_t index = 0;
     for (const auto& event : game_->events()) {
-        if (const auto* e = std::get_if<StarterPlaced>(&event)) index += e->seat == seat_;
-        else if (const auto* e = std::get_if<SecretObjectiveChosen>(&event)) index += e->seat == seat_;
-        else if (const auto* e = std::get_if<CardPlaced>(&event)) index += e->seat == seat_;
-        else if (const auto* e = std::get_if<CardDrawn>(&event)) index += e->seat == seat_;
+        if (const auto* starter = std::get_if<StarterPlaced>(&event)) index += starter->seat == seat_;
+        else if (const auto* choice = std::get_if<SecretObjectiveChosen>(&event)) index += choice->seat == seat_;
+        else if (const auto* placement = std::get_if<CardPlaced>(&event)) index += placement->seat == seat_;
+        else if (const auto* draw = std::get_if<CardDrawn>(&event)) index += draw->seat == seat_;
     }
     return index;
 }

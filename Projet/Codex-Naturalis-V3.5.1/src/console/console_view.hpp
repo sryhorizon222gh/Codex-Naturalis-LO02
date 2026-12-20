@@ -50,7 +50,7 @@ inline constexpr const char* kHelp =
     "howto          Learn the rules and see an example turn\n"
     "1 vs Tybor (easy/standard/hard) or 2-4 local players. Choose a name and pawn color.\n"
     "Choose Starter front (f) or back (b), then secret objective 1 or 2.\n"
-    "l ID f|b       List legal spots for a hand card by ID\n"
+    "l ID f|b       List legal spots, points and net symbol changes for a hand card by ID\n"
     "p #N or p N    Place at spot N from the last list\n"
     "p ID f|b X Y   Place directly (x right, y down)\n"
     "rest           End turn if no placement is legal\n"
