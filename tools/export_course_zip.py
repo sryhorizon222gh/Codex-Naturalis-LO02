@@ -8,7 +8,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INCLUDE_DIRS = ("src", "tests", "tools")
-INCLUDE_FILES = (".gitignore", "CMakeLists.txt", "README.md", "ALGORITHMS.md", "progress.md")
+INCLUDE_FILES = (
+    ".gitignore", "CMakeLists.txt", "README.md", "README.zh-CN.md", "README.fr.md",
+    "ALGORITHMS.md", "progress.md",
+)
 FORBIDDEN_EXT = {
     ".exe", ".dll", ".obj", ".o", ".a", ".lib", ".so", ".dylib", ".zip", ".pyc",
     ".pdb", ".out", ".exp", ".ilk", ".gz", ".7z", ".rar",
