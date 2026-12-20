@@ -1,0 +1,17 @@
+\usepackage[a4paper,left=25mm,right=25mm,top=23mm,bottom=22mm,headheight=16pt]{geometry}
+\usepackage{tikz,fancyhdr,caption,booktabs,amsmath}
+\usetikzlibrary{arrows.meta,calc,shapes.geometric}
+\setmainfont{Times New Roman}
+\setCJKmainfont{Songti SC}[BoldFont=Songti SC Bold,ItalicFont=Songti SC]
+\setCJKsansfont{Heiti SC}[BoldFont=Heiti SC Medium]
+\setCJKmonofont{FandolFang-Regular.otf}
+\ctexset{chapter={name={,},number=\arabic{chapter},format=\centering\heiti\bfseries\zihao{-2},beforeskip=18.4bp,afterskip=11.5bp},section={format=\heiti\zihao{4},beforeskip=11.5bp,afterskip=11.5bp},subsection={format=\heiti\zihao{-4}}}
+\AtBeginDocument{\fontsize{12bp}{23bp}\selectfont\setlength\parindent{2em}}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\zihao{5}上海大学本科生毕业（设计）}\fancyfoot[C]{\thepage}
+\DeclareCaptionFont{shu}{\songti\zihao{-4}}
+\captionsetup{font=shu,labelsep=space,justification=centering}
+\captionsetup[table]{position=top,font={shu,bf}}
+\numberwithin{equation}{section}
+\input{styles/uml}
+\providecommand{\heiti}{\sffamily}
+\providecommand{\songti}{\rmfamily}

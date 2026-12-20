@@ -1,0 +1,32 @@
+\newcommand{\uf}{\fontsize{10bp}{12bp}\selectfont}
+\newcommand{\us}{\fontsize{9bp}{11bp}\selectfont}
+\newcommand{\abst}[1]{\textit{#1}\enspace{\normalfont\us\{abstraite\}}}
+\newcommand{\priv}{$-$\,}
+\newcommand{\pub}{$+$\,}
+\tikzset{box/.style={draw,fill=white,align=center,inner sep=2mm},
+dep/.style={dashed,-{Straight Barb[length=2.4mm]}},
+gen/.style={-{Triangle[open,length=3mm,width=3.4mm]}},
+own/.style={{Diamond[length=3mm,width=2mm]}-},
+tag/.style={font=\us,inner sep=.7mm,fill=white,align=center},
+st/.style={box,rounded corners=2.5mm,minimum height=10mm,minimum width=28mm},
+choice/.style={diamond,draw,minimum size=5mm,inner sep=0pt}}
+% Class name, attributes and operations occupy distinct compartments.
+\newcommand{\Class}[7]{\node[draw,fill=white,inner sep=0pt] (#1) at (#2,#3)
+{\begin{minipage}{#4mm}\us\raggedright
+\centering\strut\textbf{#5}\strut\par\vspace{.6mm}\hrule
+\raggedright\leftskip=1.6mm\rightskip=1mm plus 1fil\hyphenpenalty=10000\vspace{.6mm}\strut#6\strut\par\vspace{.6mm}\hrule
+\vspace{.6mm}\strut#7\strut\par\vspace{.8mm}\end{minipage}};}
+\newcommand{\subfig}[2]{\node[font=\uf] at (77,#1){#2};}
+\newcommand{\life}[3]{\node[box,minimum height=12mm,inner sep=1mm,font=\us] at (#1,0){#2};\draw[dashed,thin](#1,6)--(#1,#3);}
+\newcommand{\act}[3]{\draw[fill=white] (#1-1,#2) rectangle (#1+1,#3);}
+\newcommand{\call}[4]{\draw[-{Latex}] (#1+1,#3)--node[above,tag]{#4}(#2-1,#3);}
+\newcommand{\reply}[4]{\draw[dep] (#1-1,#3)--node[above,tag]{#4}(#2+1,#3);}
+\newcommand{\frag}[4]{\draw (0,#1) rectangle (154,#2) (17,#1)--++(0,4)--++(-3,3)--++(-14,0);
+\node[tag] at(8,#1+3.5){\textbf{#3}};\node[tag,anchor=west] at(60,#1+3.5){#4};}
+\newcommand{\chart}[3]{\begin{figure}[!htbp]\centering
+\begin{tikzpicture}[x=1mm,y=-1mm,font=\uf,>=Stealth,line width=.55pt]
+\input{figures/uml/#1}
+\end{tikzpicture}
+\caption{#2}\label{fig:uml#1}
+{\zihao{5}图片来源\quad 根据 Codex Naturalis \ReportVersion{} 的 #3 绘制\par}
+\end{figure}}

@@ -1,0 +1,20 @@
+\Class{r}{34}{10}{67}{ExpansionRegistry}{\priv entries\_ : map}{\pub registerExpansion(…) : void\\\pub buildCardFactory(…) : CardFactory\\\pub buildObjectiveFactory(…) : ObjectiveFactory}
+\Class{d}{124}{10}{60}{ExpansionDescriptor}{\pub id : string\\\pub decorateCards : CardDecoratorFn\\\pub decorateObjectives :\\\hspace*{4mm}ObjectiveDecoratorFn}{}
+\draw[own](r)--node[pos=.2,above]{1}node[pos=.8,above]{0..*}(d);
+\foreach \y/\p in {55/Card,132/Objective}{
+\begin{scope}[shift={(0,\y)}]
+\Class{f}{32}{0}{63}{\abst{\p Factory}}{}{\pub\textit{createCatalog() : \p Catalog}}
+\Class{w}{121}{0}{66}{\abst{\p FactoryDecorator}}{}{\# inner() : \p Factory}
+\Class{s}{32}{35}{63}{Standard\p Factory}{}{\pub createCatalog() : \p Catalog}
+\Class{v}{121}{35}{66}{Chronicles\p Factory}{}{\pub createCatalog() : \p Catalog}
+\draw[gen](s)--(f);\draw[gen](v)--(w);
+\draw[gen](w.west)--(f.east);
+\draw[own](w.north)--(121,-18) -| (f.north);
+\node[tag] at (77,-18){inner\_};
+\node[tag] at (112,-18){0..1};\node[tag] at (39,-18){1};
+\ifnum\y=55
+\draw[dep] (r.south -| 17,0) -- (17,0 |- f.north);
+\else
+\draw[dep] (r.west) -- (-3,0 |- r.west) |- (f.west);
+\fi
+\end{scope}}

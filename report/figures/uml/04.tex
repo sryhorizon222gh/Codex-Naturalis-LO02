@@ -1,0 +1,31 @@
+\life{11}{: Console}{166}
+\node[box,font=\us]at(43,13){: PlacementBatch};\draw[dashed](43,17)--(43,40);
+\node[box,font=\us]at(45,48){: MatchSession};\draw[dashed](45,52)--(45,166);
+\node[box,font=\us](cmd)at(81,63){: PlaceCardCommand};\draw[dashed](81,67)--(81,166);
+\life{116}{: Game}{166}
+\life{143}{: Board}{166}
+\act{11}{12}{162}
+\act{43}{25}{35}
+\call{11}{43}{25}{previews(74, back)}
+\reply{43}{11}{35}{第 2 项 $(1,-1)$}
+\node[tag] at(81,29){\texttt{l 74 b}\\预览只读\\真菌 $-1$，昆虫 $+1$};
+\node[tag] at(81,47){\texttt{p \#2}\quad 提交坐标 $(1,-1)$};
+\act{45}{60}{159}
+\call{11}{45}{60}{place(…, 74, back, …)}
+\draw[dep](46,63)--node[below,tag]{«create»}(cmd.west);
+\act{81}{76}{122}
+\call{45}{81}{76}{execute(game)}
+\act{116}{85}{111}
+\call{81}{116}{85}{place(…)}
+\act{143}{94}{103}
+\call{116}{143}{94}{place(…)}
+\reply{143}{116}{103}{放置结果}
+\reply{116}{81}{111}{ActionResult}
+\reply{81}{45}{122}{ActionResult}
+\frag{127}{151}{alt}{}
+\node[tag]at(29,133){[放牌成功]};
+\node[tag]at(114,133){若有分支则截断，追加命令并推进游标};
+\draw[dashed](0,139)--(154,139);
+\node[tag]at(29,145){[放牌失败]};
+\node[tag]at(114,145){历史、游标及重做记录不变};
+\reply{45}{11}{159}{ActionResult}

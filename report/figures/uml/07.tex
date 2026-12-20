@@ -1,0 +1,35 @@
+\life{12}{: Console}{178}
+\life{49}{: MatchSession}{178}
+\life{91}{: MatchCommand}{75}
+\node[box,font=\us](fresh)at(137,35){fresh : Game};
+\draw[dashed](137,39)--(137,75);
+\act{12}{12}{81}\act{12}{100}{176}
+\act{49}{18}{80}
+\call{12}{49}{18}{undo()}
+\draw[-{Latex}](50,23)--(69,23)--(69,30)--(51,30);
+\node[tag]at(74,20){rebuild(target)};
+\act{51}{30}{74}
+\draw[dep](52,35)--node[pos=.75,above,tag]{«create»}(fresh.west);
+\frag{41}{71}{loop}{[$0\le i<$ target]}
+\act{91}{52}{68}\act{137}{57}{61}
+\call{51}{91}{52}{execute(fresh)}
+\call{91}{137}{57}{具体游戏操作}
+\reply{137}{91}{61}{ActionResult}
+\reply{91}{52}{68}{ActionResult}
+\reply{49}{12}{80}{true}
+\draw(0,86)--(154,86);
+\node[tag] at(77,86){恢复游标后同步观察者};
+\node[box,font=\us]at(91,96){: AchievementSessionAdapter};
+\node[box,font=\us]at(137,96){: AchievementTracker};
+\draw[dashed](91,100)--(91,178) (137,100)--(137,178);
+\act{49}{106}{175}
+\call{12}{49}{106}{sync(observer)}
+\frag{110}{142}{opt}{[已读档或修订号发生变化]}
+\act{91}{124}{140}\act{137}{130}{133}
+\call{49}{91}{124}{onSessionResynced(…)}
+\call{91}{137}{130}{resync(…)}
+\act{137}{138}{141}\call{91}{137}{138}{[分支] observe(game, false)}
+\frag{147}{172}{opt}{[存在未提交的操作]}
+\act{91}{160}{170}\act{137}{166}{169}
+\call{49}{91}{160}{onActionsCommitted(game)}
+\call{91}{137}{166}{observe(game)}

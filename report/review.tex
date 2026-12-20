@@ -1,0 +1,11 @@
+\newcommand{\sheet}[5]{\clearpage\ifnum\value{chapter}=#1\else\setcounter{chapter}{#1}\setcounter{figure}{0}\fi
+\noindent{\zihao{5}Codex Naturalis\quad / \quad LO02\hfill v3.5.1\quad / \quad UML-#2}\par
+\begin{center}\heiti\bfseries\zihao{-2}#3\end{center}\vspace*{\fill}
+\chart{#2}{#4}{#5}\vspace*{\fill}}
+\sheet{2}{01}{系统架构}{六个静态库的直接链接依赖}{CMakeLists.txt}
+\sheet{3}{02}{领域模型}{游戏状态与卡牌对象的所有权}{core 模块}
+\sheet{3}{03}{回合控制}{操作阶段与轮次的状态转换}{core/game.cpp}
+\sheet{3}{04}{放牌流程}{第 74 号牌的预览与命令提交}{console、session 与 core 模块}
+\sheet{3}{07}{历史管理}{撤销后的状态重建与成就同步}{session 与 console 模块}
+\sheet{4}{05}{扩展机制}{卡牌与目标工厂的装饰结构}{expansions 与 core 模块}
+\sheet{4}{06}{自动决策}{玩家控制器与单人对手的策略接口}{ai、session 与 core 模块}

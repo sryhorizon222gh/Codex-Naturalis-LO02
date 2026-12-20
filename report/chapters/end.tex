@@ -1,0 +1,37 @@
+\chapter*{结\quad 论}
+\addcontentsline{toc}{chapter}{结论}
+第 74 号牌的四个背面落点都是零分，却会留下不同的资源组合。这一例子说明，放牌接口只返回是否合法以及得了几分，还不足以让玩家理解行动后果。把被覆盖的角和放置后的可见量纳入同一份计算结果，才使控制台能够解释选择，也使测试能够把预览和实际结果逐项比较。
+
+Board 处理当前落点的局部变化，Game 协调玩家与市场，MatchSession 决定哪些命令成为可重放的历史。分开这三类状态之后，拒绝非法放牌与保留重做分支可以分别验证。代价是恢复历史时必须重新构造对局，还要处理已经记入持久档案的事件。
+
+实际版本差异提供了比接口数量更直接的扩展证据。增加成就和 Forest Chronicles 时，三个相邻发布快照的核心目录保持一致。与此同时，控制台与会话仍有可观的改动。由此可以把扩展性结论限定在两个条件下：新内容能通过已有对象表达，新行为不改变现有的轮转约定。超出这两个条件时，修改成本需要重新分析。
+
+\lead{验证范围与后续工作}
+本次复测覆盖标准和扩展牌库以及不同的玩家人数。策略比较控制了牌序与座位，却没有引入真人对手，也没有覆盖所有规则变体。测试程序与被测程序共享部分数据结构，因此逐步状态校验只能说明既有约束未被破坏。对复杂目标仍有必要保留独立搜索结果作为对照。
+
+下一步优先处理两处有实际修改成本的边界。其一，把玩家策略的名称、创建函数和存档识别放入同一份描述，避免控制台能创建而会话无法载入的情况。其二，为改变轮转语义的扩展引入可识别的规则版本，先建立最后一位玩家获得额外行动的反例，再验证回放到任意游标时的行动者、轮次与剩余行动数。
+
+\clearpage
+\phantomsection\addcontentsline{toc}{chapter}{参考文献}
+\headtitle{参考文献}
+\newcommand{\entry}[2]{\par\noindent\hangindent=1.27cm\hangafter=1\makebox[1.27cm][l]{[#1]}#2\par}
+\entry{1}{LO02 课程组. LO02 Projet Codex Naturalis：A026 项目任务书[Z]. 2026.}
+\entry{2}{LO02 课程组. Projet 2026：项目提交说明与规则答疑[Z]. 2026.}
+\entry{3}{DUPONT T. Codex Naturalis: Rulebook[Z]. Bombyx, [2020].}
+\entry{4}{Codex Naturalis 项目组. Codex Naturalis：C++17 课程交付源码与操作说明[CP]. 版本 3.5.1, 2026.}
+\entry{5}{JOUGLET A. Principes et pratique de la programmation orientée objet: LO02[Z]. Université de Technologie Sino-Européenne de l’Université de Shanghai, 2026: 35, 39, 51-53, 69, 94.}
+\entry{6}{Codex Naturalis 项目组. Codex Naturalis 版本变更记录：Git 标签及开发日志[Z]. 2026.}
+\entry{7}{Codex Naturalis 项目组. Codex Naturalis v3.4.0 algorithm notes[R]. 2026.}
+\entry{8}{Codex Naturalis 项目组. v3.5.1 交付版独立复测记录：CTest、固定种子操作与策略基准[DS]. 2026.}
+
+\vspace{7mm}
+\lead{复现说明}
+交付源码根目录下的 \U{progress.md} 对应发布验证记录，\U{ALGORITHMS.md} 保存历史实验条件。从源码根目录执行以下命令，在 build 子目录独立构建并复核第 5 章的测试数量和策略结果。
+\begin{flushleft}\ttfamily\fontsize{10bp}{15bp}\selectfont
+cmake -S . -B build -DCMAKE\_BUILD\_TYPE=Release\\
+cmake -S . -B build -DCODEX\_EXTENDED\_TESTS=ON\\
+cmake --build build --parallel\\
+ctest --test-dir build --output-on-failure\\
+./build/codex\_tests\\
+./build/codex\_naturalis --seed 1 --benchmark 300
+\end{flushleft}

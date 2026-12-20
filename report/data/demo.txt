@@ -1,0 +1,177 @@
+
+Codex Naturalis v3.5.1
+1 vs Tybor (easy/standard/hard) | 2-4 local/AI players | rules | load | saves | delete <name> | replay | style | ach
+Rules: target 20 | final draw on | expansion standard
+Players [1-4] (howto/help/q) > Use /cancel or /quit to return to the main menu.
+Player 1 name > Available colors | 1 Red | 2 Blue | 3 Green | 4 Yellow
+Pawn color (Enter for first available) > Rules: target 20 | final draw on | expansion Standard
+New here? Type howto for rules or help for commands.
+Tybor difficulty: Easy | starting resources: 2 | starting score: +0
+Tybor checks A (1/4), then B (2/5). He scores playable gold or collects resources.
+He has no board or goal points and wins ties. Type howto for details.
+Market
+1  Resource slot A | #11 Plant Resource 11 | Front [NW/NE/SE/SW Plant/empty/hidden/Plant | center none]
+2  Resource slot B | #15 Plant Resource 15 | Front [NW/NE/SE/SW hidden/Insect/Plant/Quill | center none]
+3  Resource deck | 36 left | back: Fungi
+4  Gold slot A | #71 Insect Gold 71 | Front [NW/NE/SE/SW empty/Quill/empty/hidden | center none] | 1 per visible Quill | needs 1 Plant | needs 2 Insect
+5  Gold slot B | #56 Plant Gold 56 | Front [NW/NE/SE/SW empty/hidden/empty/empty | center none] | 2 per covered corner | needs 3 Plant | needs 1 Fungi
+6  Gold deck | 38 left | back: Insect
+#85 Starter 85 | Front [NW/NE/SE/SW empty/empty/hidden/hidden | center Animal Insect Plant] (center symbols)
+    Back [NW/NE/SE/SW Insect/Fungi/Animal/Plant | center none] (4 kingdom corners)
+A (Red) - choose starter side [f/b] (hint/howto/help/menu/q) > Starter | Back [NW/NE/SE/SW Insect/Fungi/Animal/Plant | center none]
+Market
+1  Resource slot A | #11 Plant Resource 11 | Front [NW/NE/SE/SW Plant/empty/hidden/Plant | center none]
+2  Resource slot B | #15 Plant Resource 15 | Front [NW/NE/SE/SW hidden/Insect/Plant/Quill | center none]
+3  Resource deck | 34 left | back: Insect
+4  Gold slot A | #71 Insect Gold 71 | Front [NW/NE/SE/SW empty/Quill/empty/hidden | center none] | 1 per visible Quill | needs 1 Plant | needs 2 Insect
+5  Gold slot B | #56 Plant Gold 56 | Front [NW/NE/SE/SW empty/hidden/empty/empty | center none] | 2 per covered corner | needs 3 Plant | needs 1 Fungi
+6  Gold deck | 37 left | back: Fungi
+Public Objectives
+#101 Earn 2 points for every group of 2 Inkwell symbols you can see.
+#99 Three Objects | Earn 3 points for every set you can see (One Quill, one Inkwell and one Manuscript).
+Opening Hand
+#8 Fungi Resource 8 | Front [NW/NE/SE/SW empty/Fungi/hidden/empty | center none] | 1 point
+    Back [NW/NE/SE/SW empty/empty/empty/empty | center Fungi]
+#14 Plant Resource 14 | Front [NW/NE/SE/SW hidden/Plant/Plant/empty | center none]
+    Back [NW/NE/SE/SW empty/empty/empty/empty | center Plant]
+#74 Insect Gold 74 | Front [NW/NE/SE/SW empty/empty/empty/hidden | center none] | 2 per covered corner | needs 1 Animal | needs 3 Insect
+    Back [NW/NE/SE/SW empty/empty/empty/empty | center Insect]
+Secret Objectives
+1  #91 Fungi L + Plant | 3 pts/match | Vertical pair with Plant SE
+    F .
+    F .
+    . P
+    Both sides count by color. Use each card once per goal.
+2  #88 Plant diagonal | 2 pts/match | Three cards from NW to SE
+    P . .
+    . P .
+    . . P
+    Both sides count by color. Use each card once per goal.
+Choose secret objective [1/2] (hint/howto/help/menu/q) > First player: A (Red)
+
+Round 1 | Regular | A (Red) [FIRST]
+Scores
+  A (Red) [FIRST] | 0 pts
+  Tybor | 0 pts | Easy | drafted 2 | resources | Fungi 1 | Insect 1
+Public Objectives
+#101 Earn 2 points for every group of 2 Inkwell symbols you can see.
+#99 Three Objects | Earn 3 points for every set you can see (One Quill, one Inkwell and one Manuscript).
+Secret Objective
+#91 Fungi L + Plant | 3 pts/match | Vertical pair with Plant SE
+    F .
+    F .
+    . P
+    Both sides count by color. Use each card once per goal.
+Visible symbols | Plant 1 | Animal 1 | Fungi 1 | Insect 1
+Board (x right, y down)
+  +-------+
+  |I SB  F|
+  |       |
+  |P 0,0 A|
+  +-------+
+  Legend: P=Plant A=Animal F=Fungi I=Insect | Q=Quill K=Inkwell M=Manuscript | .=empty x=hidden | ==Gold
+  [X]=card color only (not a resource) | B=back | SF/SB=starter front/back
+  Score once at placement: 2C=per corner covered, 1Q/K/M=per visible symbol, S=per set
+Market
+1  Resource slot A | #11 Plant Resource 11 | Front [NW/NE/SE/SW Plant/empty/hidden/Plant | center none]
+2  Resource slot B | #15 Plant Resource 15 | Front [NW/NE/SE/SW hidden/Insect/Plant/Quill | center none]
+3  Resource deck | 34 left | back: Insect
+4  Gold slot A | #71 Insect Gold 71 | Front [NW/NE/SE/SW empty/Quill/empty/hidden | center none] | 1 per visible Quill | needs 1 Plant | needs 2 Insect
+5  Gold slot B | #56 Plant Gold 56 | Front [NW/NE/SE/SW empty/hidden/empty/empty | center none] | 2 per covered corner | needs 3 Plant | needs 1 Fungi
+6  Gold deck | 37 left | back: Fungi
+Hand
+#8 Fungi Resource 8 | Front [NW/NE/SE/SW empty/Fungi/hidden/empty | center none] | 1 point
+    Back [NW/NE/SE/SW empty/empty/empty/empty | center Fungi]
+#14 Plant Resource 14 | Front [NW/NE/SE/SW hidden/Plant/Plant/empty | center none]
+    Back [NW/NE/SE/SW empty/empty/empty/empty | center Plant]
+#74 Insect Gold 74 | Front [NW/NE/SE/SW empty/empty/empty/hidden | center none] | 2 per covered corner | needs 1 Animal | needs 3 Insect
+    Back [NW/NE/SE/SW empty/empty/empty/empty | center Insect]
+Place (l/p/rest/hint/progress/boards/show/undo/redo/save/howto/help/menu/q) > Gold requirements not met. Missing | 2 Insect
+Try l 74 b to preview the back.
+Place (l/p/rest/hint/progress/boards/show/undo/redo/save/howto/help/menu/q) > Board (x right, y down)
+  + . . . +   + . . . +
+  
+  :  [1]  :   :  [2]  :
+        +-------+
+  + . . |I SB  F| . . +
+        |       |
+  + . . |P 0,0 A| . . +
+        +-------+
+  :  [3]  :   :  [4]  :
+  
+  + . . . +   + . . . +
+  Legend: P=Plant A=Animal F=Fungi I=Insect | Q=Quill K=Inkwell M=Manuscript | .=empty x=hidden | ==Gold
+  [X]=card color only (not a resource) | B=back | SF/SB=starter front/back
+  Score once at placement: 2C=per corner covered, 1Q/K/M=per visible symbol, S=per set
+[1] (-1, -1) +0 pts, covers 1 | symbols unchanged
+[2] (1, -1) +0 pts, covers 1 | -1 Fungi +1 Insect
+[3] (-1, 1) +0 pts, covers 1 | -1 Plant +1 Insect
+[4] (1, 1) +0 pts, covers 1 | -1 Animal +1 Insect
+Place (l/p/rest/hint/progress/boards/show/undo/redo/save/howto/help/menu/q) > Placed Insect Gold 74 | +0 pts
+Visible symbols | Plant 1 | Animal 1 | Insect 2
+Market
+1  Resource slot A | #11 Plant Resource 11 | Front [NW/NE/SE/SW Plant/empty/hidden/Plant | center none]
+2  Resource slot B | #15 Plant Resource 15 | Front [NW/NE/SE/SW hidden/Insect/Plant/Quill | center none]
+3  Resource deck | 34 left | back: Insect
+4  Gold slot A | #71 Insect Gold 71 | Front [NW/NE/SE/SW empty/Quill/empty/hidden | center none] | 1 per visible Quill | needs 1 Plant | needs 2 Insect
+5  Gold slot B | #56 Plant Gold 56 | Front [NW/NE/SE/SW empty/hidden/empty/empty | center none] | 2 per covered corner | needs 3 Plant | needs 1 Fungi
+6  Gold deck | 37 left | back: Fungi
+Draw [1-6] (hint/hand/progress/boards/show/undo/redo/save/howto/help/menu/q) > You drew #39 Insect Resource 39 | Front [NW/NE/SE/SW empty/empty/Insect/hidden | center none] | 1 point
+
+Round 2 | Regular | A (Red) [FIRST]
+Scores
+  A (Red) [FIRST] | 0 pts
+  Tybor | 0 pts | Easy | drafted 4 | resources | Plant 1 | Fungi 1 | Insect 2
+Public Objectives
+#101 Earn 2 points for every group of 2 Inkwell symbols you can see.
+#99 Three Objects | Earn 3 points for every set you can see (One Quill, one Inkwell and one Manuscript).
+Secret Objective
+#91 Fungi L + Plant | 3 pts/match | Vertical pair with Plant SE
+    F .
+    F .
+    . P
+    Both sides count by color. Use each card once per goal.
+Visible symbols | Plant 1 | Animal 1 | Insect 2
+Board (x right, y down)
+        +-------+
+        |.  B  .|
+        | 1,-1  |
+  +-----|.  I  .|
+  |I SB +-------+
+  |       |
+  |P 0,0 A|
+  +-------+
+  Legend: P=Plant A=Animal F=Fungi I=Insect | Q=Quill K=Inkwell M=Manuscript | .=empty x=hidden | ==Gold
+  [X]=card color only (not a resource) | B=back | SF/SB=starter front/back
+  Score once at placement: 2C=per corner covered, 1Q/K/M=per visible symbol, S=per set
+Market
+1  Resource slot A | #11 Plant Resource 11 | Front [NW/NE/SE/SW Plant/empty/hidden/Plant | center none]
+2  Resource slot B | #24 Animal Resource 24 | Front [NW/NE/SE/SW empty/Animal/Animal/hidden | center none]
+3  Resource deck | 32 left | back: Plant
+4  Gold slot A | #48 Fungi Gold 48 | Front [NW/NE/SE/SW Quill/empty/hidden/hidden | center none] | 3 points | needs 3 Fungi
+5  Gold slot B | #56 Plant Gold 56 | Front [NW/NE/SE/SW empty/hidden/empty/empty | center none] | 2 per covered corner | needs 3 Plant | needs 1 Fungi
+6  Gold deck | 36 left | back: Animal
+Hand
+#8 Fungi Resource 8 | Front [NW/NE/SE/SW empty/Fungi/hidden/empty | center none] | 1 point
+    Back [NW/NE/SE/SW empty/empty/empty/empty | center Fungi]
+#14 Plant Resource 14 | Front [NW/NE/SE/SW hidden/Plant/Plant/empty | center none]
+    Back [NW/NE/SE/SW empty/empty/empty/empty | center Plant]
+#39 Insect Resource 39 | Front [NW/NE/SE/SW empty/empty/Insect/hidden | center none] | 1 point
+    Back [NW/NE/SE/SW empty/empty/empty/empty | center Insect]
+Since last turn
+Tybor took Insect Gold 71 from Gold slot A | public objective match kept as a resource | +0 pts
+Tybor took Plant Resource 15 from Resource slot B | resource card | +0 pts
+Place (l/p/rest/hint/progress/boards/show/undo/redo/save/howto/help/menu/q) > Public Objectives
+#101 Earn 2 points for every group of 2 Inkwell symbols you can see.
+    Progress: 0 match(es) | +0 pts
+#99 Three Objects | Earn 3 points for every set you can see (One Quill, one Inkwell and one Manuscript).
+    Progress: 0 match(es) | +0 pts
+Secret Objective
+#91 Fungi L + Plant | 3 pts/match | Vertical pair with Plant SE
+    F .
+    F .
+    . P
+    Both sides count by color. Use each card once per goal.
+    Progress: 0 match(es) | +0 pts
+Projected total: 0 pts (immediate 0 + objectives 0)
+Place (l/p/rest/hint/progress/boards/show/undo/redo/save/howto/help/menu/q) > Quit game? [y/N] > Place (l/p/rest/hint/progress/boards/show/undo/redo/save/howto/help/menu/q) > 

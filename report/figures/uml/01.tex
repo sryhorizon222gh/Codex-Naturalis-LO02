@@ -1,0 +1,9 @@
+\foreach \n/\x/\y/\t in {console/77/0/终端交互与对局调度,ai/30/37/玩家策略与行动分析,session/30/74/命令历史与状态重建,expansions/30/111/卡牌与目标工厂装配,achievements/124/74/成就判定与档案管理,core/77/148/回合与棋盘规则}{
+\node[box,minimum width=54mm,minimum height=22mm] (\n) at (\x,\y)
+{{\us «component»}\\[1mm]\textbf{codex\_\n}\\[1mm]\t};
+\draw (\x+19,\y-8) rectangle ++(5,6);
+\foreach \dy in {-7,-4.5}\draw[fill=white](\x+18,\y+\dy) rectangle ++(2,1.3);}
+\foreach \a/\b in {console/ai,console/achievements,ai/session,session/expansions,expansions/core,achievements/core}
+\draw[dep](\a)--(\b);
+\draw[dep](console.south)|-(session.east);
+\draw[dep](45,175)--(66,175)node[right=2mm]{指向直接链接的库};

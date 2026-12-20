@@ -1,0 +1,47 @@
+\begin{titlepage}
+\centering\thispagestyle{empty}
+\vspace*{9mm}
+{\zihao{1}\heiti 上海大学\par}
+\vspace{8mm}
+{\zihao{2}LO02 面向对象程序设计课程报告\par}
+\vspace{28mm}
+{\zihao{-2}Codex Naturalis\par\vspace{4mm}面向对象的游戏规则建模与扩展性验证\par}
+\vspace{26mm}
+{\zihao{3}\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}l >{\centering\arraybackslash}p{90mm}@{}}
+学院名称 & \SchoolUnit\\\cline{2-2}
+专业名称 & \MajorName\\\cline{2-2}
+学生学号 & \StudentIDs\\\cline{2-2}
+学生姓名 & \TeamMembers\\\cline{2-2}
+指导教师 & \Supervisor\\\cline{2-2}
+起讫日期 & \ProjectDates\\\cline{2-2}
+\end{tabular}\par}
+\vfill
+{\zihao{4}2026 年秋季学期\quad 课程项目审阅稿\par}
+\vspace{2mm}
+{\zihao{-4}软件版本 \ReportVersion\quad 版本标识 800270e\par}
+\end{titlepage}
+\pagenumbering{Roman}
+\headtitle{摘\quad 要}
+{\fontsize{12bp}{20bp}\selectfont
+一张金卡能否放在某个位置，取决于放置前可见的资源和棋盘上即将被覆盖的角。放置本身又可能改变这些资源。若操作提示、正式落子和自动玩家分别解释这条规则，三者就可能对同一局面给出相互矛盾的结果。本文以策略卡牌游戏 Codex Naturalis 为例，研究如何在共享规则判定的同时，控制新增玩法对现有程序的影响。
+
+项目采用 C++17 实现单人对战 Tybor 及二至四人同机对局。棋盘负责局部几何关系与符号变化，对局对象控制行动顺序和计分，会话层记录成功执行的命令。本文跟踪第 74 号牌从预览到补牌的完整过程，并比较成就系统、卡牌扩展和自动决策三类变更。版本比较表明，从 v3.0.1 到 v3.2 的三个发布快照共用同一份核心目录。新增组合计分与菱形目标时，工厂装饰器可以复用已有规则。涉及额外行动的机制仍需修改回合控制与历史验证。
+
+在 v3.5.1 交付源码的独立构建中，134 项扩展配置测试全部通过，其中一项覆盖 1\,000 局逐步校验。另以 100 个随机种子轮换三种策略的座位，启发式策略在 300 局中独胜 274 局。结果说明该设计可以在固定条件下重复验证规则和比较策略。现有证据支持卡牌内容及决策算法的替换，尚不足以保证任意回合机制都能独立接入。\par
+\vspace{8mm}
+\noindent\heiti 关键词\quad\songti 面向对象设计；游戏规则；命令模式；策略模式；回归测试\par}
+\clearpage
+\begin{center}\zihao{-2}\bfseries Abstract\end{center}
+\vspace{3mm}
+{\fontsize{12bp}{20bp}\selectfont
+A gold card in Codex Naturalis may cover a resource that made the card affordable in the first place. A preview, a committed move and an automated player must agree on which resources count before and after placement. This report examines how a C++17 implementation can share these rules while limiting the changes required by new game features.
+
+The application supports solo play against Tybor and local games for two to four players. The board computes spatial constraints and changes in visible symbols. The game controls turns and scoring, while the session records successful commands. We trace card 74 from preview to replacement draw and compare changes to achievements, card content and player strategies. Three release snapshots from v3.0.1 through v3.2 have identical core source trees. Factory decorators allowed the addition of set bonuses and diamond objectives. A mechanic that awards an extra turn would still require changes to turn control and history validation.
+
+All 134 tests in an independent extended build of the v3.5.1 distribution passed. One test validated 1,000 games step by step. In a separate comparison using 100 seeds and three seat rotations per seed, the heuristic controller won 274 of 300 games outright. These experiments support repeatable rule checks and strategy comparisons under fixed conditions. The evidence for extensibility applies to card content and decision algorithms. It does not establish that arbitrary turn mechanics can be added independently.\par
+\vspace{7mm}\noindent\textbf{Keywords}\quad object-oriented design, game rules, commands, strategies, regression tests\par}
+\clearpage
+\headtitle{目\quad 录}
+{\fontsize{12bp}{16bp}\selectfont\makeatletter\@starttoc{toc}\makeatother\par}
+\clearpage

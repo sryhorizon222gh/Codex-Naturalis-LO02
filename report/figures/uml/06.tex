@@ -1,0 +1,17 @@
+\Class{c}{29}{12}{56}{Console}{}{\priv playAiTurn(match) : string}
+\Class{p}{119}{12}{68}{\abst{PlayerController}}{}{\pub checkedAction(view) : MatchCommand\\\pub\textit{chooseAction(view) : MatchCommand}}
+\draw[own](c)--node[pos=.2,above]{1}node[pos=.85,above]{0..*}node[below]{aiControllers\_}(p);
+\foreach \x/\n/\att in {24/RandomAI/{\priv seed\_ : uint32\_t},77/GreedyAI/{},130/HeuristicAI/{\priv weights\_ : HeuristicWeights}}{
+\Class{\n}{\x}{61}{48}{\n}{\att}{\pub chooseAction(view)}
+\draw(\n.north)--(\x,38);}
+\draw(24,38)--(130,38);\draw[gen](119,38)--(p.south);
+\subfig{83}{（a）玩家席位的控制器策略}
+\Class{g}{25}{113}{47}{Game}{\priv actor\_ : size\_t}{\pub playRival() : ActionResult}
+\Class{r}{119}{113}{66}{\abst{RivalStrategy}}{}{\pub\textit{prepare(...) : void}\\\pub\textit{takeTurn(...) : vector<RivalMove>}\\\pub\textit{winsTie(humanScore, rivalScore) : bool}}
+\draw[own](g)--node[pos=.16,above]{1}node[pos=.84,above]{0..1}node[below]{rival\_}(r);
+\Class{t}{119}{158}{66}{TyborAI}{\priv difficulty\_ : RivalDifficulty\\\priv score\_ : int}{\pub takeTurn(...) : vector<RivalMove>\\\pub winsTie(humanScore, rivalScore) : bool}
+\Class{b}{25}{158}{47}{GameBuilder}{}{\pub withRival(rival)}
+\draw[gen](t)--(r);
+\draw[dep](b.north)--node[right]{«create»}(g.south);
+\draw[dep](b.east)--(67,158)--(67,123)--(r.west |- 0,123);
+\subfig{181}{（b）单人模式的对手策略}

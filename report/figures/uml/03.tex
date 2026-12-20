@@ -1,0 +1,26 @@
+\foreach \x/\y/\n in {17/0/SetupStarter,78/0/SetupObjective,137/0/Place,77/37/Draw,17/79/Rival,137/102/Finished}
+\node[st](\n)at(\x,\y){\n};
+\fill (17,-13) circle(1.35mm);\draw[->](17,-13)--(SetupStarter);
+\draw[->](SetupStarter)--node[above,tag]{[全员选面]}(SetupObjective);
+\draw[->](SetupObjective)--node[above,tag]{[全员选目标]}(Place);
+\node[choice](d)at(137,37){};
+\node[choice](e)at(77,79){};
+\draw[->](Place)--node[midway,tag]{place() 成功\\或 rest() 成功}(d);
+\draw[->](d)--node[above,tag]{[可补牌]}(Draw);
+\draw[->](d.south)--(137,58)--node[above,tag]{[else]}(98,58)--(e.north east);
+\draw[->](Draw)--node[left,tag]{draw() 成功}(e);
+\draw[->](e.west)--node[above,tag]{[未结束且轮到对手]}(Rival);
+\draw[->](Rival.south)--(17,102)--node[below,tag]{playRival() 完成}(77,102)--(e.south);
+\draw[->](e.north west)--(38,56)--(38,18)--node[above,tag]{[未结束且轮到玩家]}(126,18)--([xshift=-11mm]Place.south);
+\draw[->](e.east)--(104,79)|-node[pos=.75,above,tag]{[终局]}(Finished);
+\draw[->](Finished)--(137,114);
+\draw(137,116)circle(2mm);\fill(137,116)circle(1.2mm);
+\subfig{119}{（a）操作阶段 Phase}
+\foreach \x/\n in {17/Regular,77/Closing,137/Final}\node[st](\n)at(\x,145){\n};
+\fill(17,131)circle(1.3mm);\draw[->](17,131)--(Regular);
+\draw[->](Regular)--node[above,tag]{[达标或\\两暗堆耗尽]}(Closing);
+\draw[->](Closing)--node[above,tag]{[轮回首位]}(Final);
+\draw[->](Regular.south)--(17,165)--node[above,tag]{[整轮停滞且未触发]}(75,165);
+\draw[->](Final.south)--(137,165)--node[above,tag]{[末轮结束]}(79,165);
+\draw(77,165)circle(2mm);\fill(77,165)circle(1.2mm);
+\subfig{178}{（b）轮次 RoundStage}

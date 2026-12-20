@@ -1,0 +1,40 @@
+\DeclareFontShape{OMX}{cmex}{m}{n}{<-> cmex10}{}\captionsetup{hypcap=false}
+\usepackage{graphicx,array,tabularx,tocloft}
+\usepackage[hidelinks,bookmarksnumbered,pdftitle={Codex Naturalis 面向对象的游戏规则建模与扩展性验证}]{hyperref}
+\setmonofont{JetBrainsMono-Regular.otf}[Scale=.82]
+\renewcommand{\heiti}{\sffamily}
+\renewcommand{\songti}{\rmfamily}
+\renewcommand{\normalsize}{\fontsize{12bp}{23bp}\selectfont\abovedisplayskip=5pt\belowdisplayskip=5pt}
+\ctexset{chapter={pagestyle=fancy,aftername=\quad},section={aftername=\quad}}
+\setcounter{tocdepth}{2}
+\setlength{\cftbeforechapskip}{3bp}
+\renewcommand{\cftchapfont}{\heiti\bfseries}
+\renewcommand{\cftchapleader}{\cftdotfill{1.8}}
+\renewcommand{\cftsecleader}{\cftdotfill{1.8}}
+\renewcommand{\cftchapafterpnum}{\vskip0pt}
+\renewcommand{\cftsecfont}{\heiti}
+\cftsetindents{section}{1.7em}{2.5em}
+\setlength\parindent{2em}
+\raggedbottom
+\newcommand{\U}[1]{\texttt{#1}}
+\newcommand{\src}[1]{\textsuperscript{\mbox{\fontsize{12bp}{12bp}\selectfont[#1]}}}
+\newcommand{\headtitle}[1]{\begin{center}\heiti\bfseries\zihao{-2}#1\end{center}\vspace{3mm}}
+\newcommand{\topic}[1]{\clearpage\section{#1}}
+\newcommand{\lead}[1]{\par\smallskip\noindent{\heiti #1}\par\nobreak}
+\newcommand{\pic}[4][.83]{\par\smallskip\noindent\begin{minipage}{\linewidth}\centering
+\scalebox{#1}{\begin{tikzpicture}[x=1mm,y=-1mm,font=\uf,>=Stealth,line width=.55pt]
+\input{figures/uml/#2}
+\end{tikzpicture}}\par
+\captionof{figure}{#3}\label{fig:uml#2}
+{\fontsize{10.5bp}{15bp}\selectfont 图片来源\quad 依据 Codex Naturalis \ReportVersion{} 的 #4 绘制\par}
+\end{minipage}\par\smallskip}
+\captionsetup[table]{position=top,font={shu,bf},skip=5pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\tbl}[3]{\par\smallskip\noindent\begin{minipage}{\linewidth}\centering
+\captionof{table}{\heiti #1}\fontsize{10.5bp}{16bp}\selectfont
+\renewcommand{\arraystretch}{1.16}\setlength\tabcolsep{4pt}
+\begin{tabularx}{\linewidth}{@{}#2@{}}\toprule #3\bottomrule\end{tabularx}\end{minipage}\par\smallskip}
+\newcommand{\noteLine}[1]{\par{\noindent\fontsize{10.5bp}{16bp}\selectfont #1\par}\smallskip}
+\newcommand{\blankfield}{\mbox{待填}}
+\newcommand{\marked}[1]{\par\noindent\textbf{#1}\quad}
+\setlength{\emergencystretch}{1.6em}

@@ -1,0 +1,18 @@
+\Class{g}{77}{12}{39}{Game}{\priv phase\_ : Phase\\\priv stage\_ : RoundStage}{\pub place(…) : ActionResult\\\pub draw(…) : ActionResult}
+\Class{p}{26}{63}{50}{Player}{\priv hand\_ [*] : CardId\\\priv immediateScore\_ : int}{\pub addPoints(points : int)\\\pub board() : Board}
+\Class{m}{77}{63}{42}{Market}{\priv rows\_ [2] : Row}{\pub canDrawAny() : bool\\\pub decksEmpty() : bool}
+\Class{c}{128}{63}{49}{CardCatalog}{\priv entries\_ : map}{\pub at(id : CardId) : Card\\\pub size() : size\_t}
+\Class{b}{26}{116}{50}{Board}{\priv tiles\_ : Tiles}{\pub place(…) : PlacementPreview}
+\Class{t}{26}{163}{50}{PlacedCard}{\pub coord : Coord\\\pub cardId : CardId\\\pub side : CardSide\\\pub covered : bitset<4>}{}
+\Class{k}{128}{116}{49}{\abst{Card}}{\priv id\_ : CardId}{\pub id() : CardId\\\pub\textit{category() : CardCategory}}
+\Class{o}{136}{12}{40}{ObjectiveCatalog}{\priv entries\_ : map}{\pub at(…) : Objective}
+\Class{r}{18}{12}{39}{\abst{RivalStrategy}}{}{\pub\textit{score() : int}}
+\draw[own](g.west)--node[pos=.72,above]{0..1}node[pos=.23,above]{1}(r.east);
+\draw[own](g.east)--node[pos=.75,above]{1}node[pos=.25,above]{1}(o.west);
+\foreach \a/\z/\n in {g/m/1,p/b/1,b/t/0..*,c/k/0..*}
+\draw[own](\a.south)--node[pos=.23,right]{1}node[pos=.8,right]{\n}(\z.north);
+\foreach \x/\y/\z/\n in {63/26/p/1..4,91/128/c/1}{
+\draw[own](g.south -| \x,12)--(\x,38)--(\y,38)--(\z.north);
+\node[left] at(\x,32){1};\node[right] at(\y,45){\n};}
+\draw[dep](b.east)--(91,116)--node[above,sloped]{«use»}([xshift=-14mm]c.south);
+\node[align=left,anchor=west,font=\us] at (65,163){实心菱形位于组合的整体端\\[2mm]斜体表示抽象类或纯虚操作\\[2mm]省略号表示省略参数列表};

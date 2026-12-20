@@ -1,0 +1,4 @@
+AI              Games   Wins   Ties    Win%  Avg Score   Avg Obj
+Heuristic AI      300    274      0   91.33      28.26      5.20
+Greedy AI         300     26      0    8.67      20.44      2.33
+Random AI         300      0      0    0.00       5.78      1.62

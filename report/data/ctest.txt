@@ -1,0 +1,32 @@
+      Start  1: cards
+ 1/14 Test  #1: cards ............................   Passed    0.01 sec
+      Start  2: board
+ 2/14 Test  #2: board ............................   Passed    0.06 sec
+      Start  3: objectives
+ 3/14 Test  #3: objectives .......................   Passed    0.07 sec
+      Start  4: market
+ 4/14 Test  #4: market ...........................   Passed    0.00 sec
+      Start  5: game_flow
+ 5/14 Test  #5: game_flow ........................   Passed    0.08 sec
+      Start  6: tybor_ai
+ 6/14 Test  #6: tybor_ai .........................   Passed    0.07 sec
+      Start  7: console
+ 7/14 Test  #7: console ..........................   Passed    0.09 sec
+      Start  8: achievements
+ 8/14 Test  #8: achievements .....................   Passed    0.01 sec
+      Start  9: expansions
+ 9/14 Test  #9: expansions .......................   Passed    0.01 sec
+      Start 10: session
+10/14 Test #10: session ..........................   Passed    0.02 sec
+      Start 11: saves
+11/14 Test #11: saves ............................   Passed    0.02 sec
+      Start 12: builder_validator
+12/14 Test #12: builder_validator ................   Passed    0.05 sec
+      Start 13: ai_controllers
+13/14 Test #13: ai_controllers ...................   Passed    1.20 sec
+      Start 14: stress_fuzz
+14/14 Test #14: stress_fuzz ......................   Passed    5.76 sec
+
+100% tests passed out of 14
+
+Total Test time (real) =   7.47 sec
